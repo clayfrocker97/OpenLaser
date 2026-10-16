@@ -234,6 +234,15 @@ nothing goes missing silently.
 Position-dependent correction is finished after placement. Check framing again
 when changing stock, origin, placement or correction.
 
+### Wireless remote
+
+The XHC USB receiver that MLaser used (vendor `10CE`, product `EBA0`) jogs X and
+Y while its direction buttons are held. The move stops when the button is
+released. Jogging is at the slow speed. The Run panel says when the receiver is
+connected. Quit MLaser first: only one program can open the receiver. Other
+buttons on the handset are recognized and recorded in the log; they do not
+start, pause or frame a job.
+
 ## Several parts in one job
 
 A job can cut several library parts. On **Parts**, press **Pick parts** (or

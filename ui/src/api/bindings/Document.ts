@@ -10,6 +10,7 @@ import type { HoldTimes } from "./HoldTimes";
 import type { LaserMode } from "./LaserMode";
 import type { LibraryView } from "./LibraryView";
 import type { LinkView } from "./LinkView";
+import type { RemoteView } from "./RemoteView";
 import type { Message } from "./Message";
 import type { PostflightNotice } from "./PostflightNotice";
 import type { ProgressView } from "./ProgressView";
@@ -126,4 +127,8 @@ message: Message | null,
 /**
  * The computer's side of the machine link.
  */
-link: LinkView, };
+link: LinkView,
+/**
+ * The USB wireless remote, when it has something to say.
+ */
+remote: RemoteView, };

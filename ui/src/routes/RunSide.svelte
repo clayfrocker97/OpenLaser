@@ -108,6 +108,9 @@
 
 <aside class="panel side run-side">
  <div class="run-side-scroll">
+  {#if doc.remote.detail}
+    <p class="remote-status" role="status">{doc.remote.detail}</p>
+  {/if}
   {#if machine.program?.state === 'held' && doc.recovery?.pause_position}
     <div class="pause-position" role="status">
       <strong>Paused at X {distance(doc.recovery.pause_position[0])} · Y {distance(doc.recovery.pause_position[1])} {unitLabel('mm')}</strong>
@@ -211,6 +214,7 @@
 
 <style>
   .run-side { padding:12px; }
+  .remote-status { margin:0; font-size:var(--t-sm); color:var(--ink-2); }
   .pause-position { display:flex; flex-direction:column; gap:5px; padding:10px; border:1px solid var(--hold); border-radius:9px; font-size:var(--t-sm); }
   .pause-position span { color:var(--ink-3); line-height:1.4; }
   .run-side-scroll { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding-right:2px; }

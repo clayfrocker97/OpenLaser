@@ -150,6 +150,8 @@ pub struct Coordinator {
     compile_serial: u64,
     /// The computer's side of the machine link.
     pub link: connect::Link,
+    /// The USB wireless remote. Empty until a receiver is open.
+    remote: crate::document::RemoteView,
     library_view: Arc<LibraryView>,
     draft_view: Option<Arc<DraftView>>,
     /// Counts openings of a part or saved job, so the UI can tell a new
@@ -270,6 +272,7 @@ impl Coordinator {
             history,
             mode: config.mode,
             link: connect::Link::open(&config),
+            remote: crate::document::RemoteView::default(),
             config,
             library,
             machine: machine.clone(),
@@ -447,6 +450,7 @@ impl Coordinator {
             readiness,
             message: self.message.clone(),
             link: self.link.view(&self.config),
+            remote: self.remote.clone(),
             revisions: self.revisions,
         };
         self.publisher.send_replace(document);
@@ -456,6 +460,15 @@ impl Coordinator {
     #[must_use]
     pub fn document(&self) -> Document {
         self.publisher.borrow().clone()
+    }
+
+    /// Shows the wireless remote line, publishing only when it changed.
+    pub(crate) fn set_remote(&mut self, remote: crate::document::RemoteView) {
+        if self.remote == remote {
+            return;
+        }
+        self.remote = remote;
+        self.publish();
     }
 
     /// Records a note for the operator and publishes.

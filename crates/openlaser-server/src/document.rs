@@ -66,6 +66,8 @@ pub struct Document {
     pub message: Option<Message>,
     /// The computer's side of the machine link.
     pub link: LinkView,
+    /// The USB wireless remote, when it has something to say.
+    pub remote: RemoteView,
     /// The revisions of the big sections, published with the document
     /// they describe so a stream never pairs one with another's.
     #[serde(skip)]
@@ -152,6 +154,7 @@ impl Serialize for Patch<'_> {
         map.serialize_entry("readiness", &d.readiness)?;
         map.serialize_entry("message", &d.message)?;
         map.serialize_entry("link", &d.link)?;
+        map.serialize_entry("remote", &d.remote)?;
         map.serialize_entry("progress", &d.progress)?;
         map.serialize_entry("draft_revision", &d.draft_revision)?;
         if self.previous.is_none_or(|p| p.bindings != d.revisions.bindings) {
@@ -254,6 +257,14 @@ pub struct Message {
     pub error: bool,
     /// Seconds since the epoch.
     pub at: u64,
+}
+
+/// Whether the machine PC's wireless remote is on the bus.
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct RemoteView {
+    /// Empty when no receiver is open. Otherwise a short line for the run panel.
+    pub detail: String,
 }
 
 /// The computer's side of the machine link: where the connect workflow

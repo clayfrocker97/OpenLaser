@@ -42,6 +42,7 @@ pub mod placement;
 pub mod postflight;
 pub mod preflight;
 pub mod recipes;
+mod remote;
 pub mod resume;
 pub mod setup;
 pub mod sheet_sizes;
@@ -125,6 +126,7 @@ pub async fn serve_until_ready(
         discovery.status.clone(),
     );
     ready(address);
+    remote::start(shared.clone());
     tracing::info!(%listen, ui = %ui_dir.display(), "serving");
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let serving = async {

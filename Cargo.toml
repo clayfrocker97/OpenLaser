@@ -61,6 +61,7 @@ tao = { version = "=0.37.0", default-features = false, features = ["rwh_06"] }
 wry = { version = "=0.57.0", default-features = false, features = ["os-webview"] }
 muda = { version = "=0.20.0", default-features = false }
 winresource = { version = "=0.1.31", default-features = false }
+hidapi = { version = "=2.6.3", default-features = false, features = ["windows-native"] }
 
 # Lints apply to every member through `[lints] workspace = true`.
 [workspace.lints.rust]
