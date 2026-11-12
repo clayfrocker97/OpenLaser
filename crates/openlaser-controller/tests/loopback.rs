@@ -11,7 +11,7 @@
     reason = "tests drive a known plant"
 )]
 
-use openlaser_controller::alarms::Rule;
+use openlaser_controller::alarms::{MotionPermit, Rule};
 use openlaser_controller::bindings::{Bindings, HomeOutputs};
 use openlaser_controller::operations::motion::Request;
 use openlaser_controller::operations::outputs::Plan;
@@ -746,6 +746,52 @@ async fn a_door_input_blocks_and_recovers() {
     control.input(4, None);
     until(&machine, |state| state.blocked.is_none()).await;
     machine.home(false).await.expect("home once the door closes");
+}
+
+/// A door the operator permitted for manual motion lets the machine home
+/// and jog while it is open, and still refuses a job. Opening it pauses a
+/// running job; withdrawing the permit blocks motion again.
+#[tokio::test]
+async fn a_permitted_door_allows_homing_and_jogging_but_not_a_job() {
+    let (_simulator, control, machine) = connected().await;
+    let door = MotionPermit { id: 1000, input: 4, label: "Door alarm".into() };
+    machine.permit_motion(vec![door]).await.expect("permit");
+    control.input(4, Some(false));
+    until(&machine, |state| state.blocked.is_some()).await;
+    let state = machine.state();
+    assert_eq!(state.motion_blocked, None);
+    assert!(state.setup_blocked.is_some(), "head calibration still needs the door closed");
+    machine.read_parameters().await.expect("parameters with the door open");
+    machine.home(false).await.expect("home with the door open");
+    machine.travel(step([1_000, 0], false)).await.expect("jog with the door open");
+    assert_eq!(
+        machine.run(program(&machine, 100, 1.)).await,
+        Err(Error::Refused("alarms are active: Door alarm".into()))
+    );
+    assert_eq!(control.view().outputs, 0);
+
+    control.input(4, None);
+    until(&machine, |state| state.blocked.is_none()).await;
+    let run = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.run(program(&machine, 20_000, 5.)).await }
+    });
+    until(&machine, |state| {
+        state.program.as_ref().is_some_and(|p| p.state == ProgramState::Running)
+    })
+    .await;
+    control.input(4, Some(false));
+    assert_eq!(run.await.expect("task"), Ok(Ending::Held));
+    machine.stop().await.expect("stop");
+
+    machine.permit_motion(Vec::new()).await.expect("withdraw");
+    assert_eq!(machine.state().motion_blocked.as_deref(), Some("Door alarm"));
+    assert!(machine.travel(step([1_000, 0], false)).await.is_err());
+    assert_eq!(
+        machine.home(false).await,
+        Err(Error::Refused("alarms are active: Door alarm".into()))
+    );
+    machine.shutdown().await.unwrap();
 }
 
 /// The mode switch sends its cleanup, the head mode, and the limits, then

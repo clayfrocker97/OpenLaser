@@ -109,6 +109,8 @@ pub struct Coordinator {
     pub hold: crate::touch::HoldTimes,
     /// Sheet sizes saved for the stock chooser, the same on every screen.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
+    /// The custom inputs jogging and homing may see past, on every screen.
+    pub motion_permits: Vec<openlaser_controller::alarms::MotionPermit>,
     /// Full sheets on the rack.
     pub inventory: Vec<crate::inventory::StockItem>,
     /// Gas prices, the run history and the run being recorded.
@@ -242,6 +244,16 @@ impl Coordinator {
         let soft = crate::soft_settings::SoftSettings::open(&config.data_dir)
             .map_err(|e| e.to_string())?;
         let (machine, observations) = Machine::spawn_with_alarm_events(config.machine.clone());
+        // The controller task starts with every input blocking motion.
+        let motion_permits = crate::interlocks::open(&config.data_dir);
+        if !motion_permits.is_empty() {
+            let (machine, permits) = (machine.clone(), motion_permits.clone());
+            tokio::spawn(async move {
+                if let Err(error) = machine.permit_motion(permits).await {
+                    tracing::warn!(%error, "the saved interlock permits were not applied");
+                }
+            });
+        }
         let history = crate::alarm_history::History::start(&config.data_dir, observations)
             .map_err(|e| e.to_string())?;
         let mut history_changes = history.watch();
@@ -267,6 +279,7 @@ impl Coordinator {
             soft,
             hold: crate::touch::HoldTimes::open(&config.data_dir),
             sheet_sizes: crate::sheet_sizes::open(&config.data_dir),
+            motion_permits,
             inventory: crate::inventory::open(&config.data_dir),
             gas: crate::gas::Store::open(&config.data_dir),
             history,
@@ -433,6 +446,7 @@ impl Coordinator {
             soft: self.soft.view(),
             hold: self.hold,
             sheet_sizes: self.sheet_sizes.clone(),
+            motion_permits: self.motion_permits.clone(),
             gas: self.gas.view(self.revisions.draft, self.draft_view.as_deref()),
             revision: self.revision,
             calibration: self.calibration_view(&machine),

@@ -10,12 +10,13 @@ import type { HoldTimes } from "./HoldTimes";
 import type { LaserMode } from "./LaserMode";
 import type { LibraryView } from "./LibraryView";
 import type { LinkView } from "./LinkView";
-import type { RemoteView } from "./RemoteView";
 import type { Message } from "./Message";
+import type { MotionPermit } from "./MotionPermit";
 import type { PostflightNotice } from "./PostflightNotice";
 import type { ProgressView } from "./ProgressView";
 import type { Readiness } from "./Readiness";
 import type { RecoveryView } from "./RecoveryView";
+import type { RemoteView } from "./RemoteView";
 import type { SheetSize } from "./SheetSize";
 import type { SoftView } from "./SoftView";
 import type { State } from "./State";
@@ -60,6 +61,11 @@ hold: HoldTimes,
  * Sheet sizes saved for the stock chooser.
  */
 sheet_sizes: Array<SheetSize>,
+/**
+ * The custom inputs, such as a door, that jogging, positioning and
+ * homing may see past. Jobs, framing and outputs never do.
+ */
+motion_permits: Array<MotionPermit>,
 /**
  * Gas prices and the current job's estimate.
  */

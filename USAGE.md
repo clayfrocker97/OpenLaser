@@ -531,6 +531,23 @@ opening the popup itself does not move the machine. Normal end-of-job retraction
 still follows the recipe. A parking move raises a lowered head when the shared
 XY positioning guard requires it.
 
+### Moving with the door open
+
+A custom alarm input from the machine backup, such as the door, normally stops
+every command while it is tripped. To jog and home with the door open, connect,
+open **Settings → Machine → Safety inputs** and switch on **Jog and home during
+Door alarm**. The screen asks before it saves.
+
+With the switch on, these work while that input is tripped, from every screen
+and the wireless remote: jogging X, Y and the head, Go to, Home, and the
+Fiber / CO₂ switch. Start, Resume, Frame, head calibration, the laser pulse, gas
+tests and manual outputs still wait for the input to clear. Opening the door
+during a job or a frame pauses it. The alarm stays on screen the whole time.
+
+The switch belongs to the input as the backup wires and names it. If the backup
+later moves or renames the input, it stops motion again until it is switched on
+anew. Emergency stop, limits and the controller's own alarms are not affected.
+
 ### Units
 
 **Display → Units** switches dimensions, coordinates, process values and numeric

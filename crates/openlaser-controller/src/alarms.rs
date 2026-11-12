@@ -15,6 +15,7 @@ use crate::state::AlarmView;
 use openlaser_protocol::alarms::{
     self, CustomInput, DetailCache, Source, custom_is_armed, gas_update,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -70,6 +71,32 @@ impl Rule {
             && self.run_only == other.run_only
             && self.latch == other.latch
             && self.gas_valve == other.gas_valve
+    }
+}
+
+/// A custom input the operator lets jogging, positioning and homing see
+/// past. Jobs, framing and outputs stay blocked by it. It names the input's
+/// whole binding, so one that is renamed or rewired blocks again.
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MotionPermit {
+    /// The custom rule's id, 1000 to 1015.
+    pub id: u32,
+    /// The digital input the rule reads.
+    pub input: u8,
+    /// The rule's label.
+    pub label: String,
+}
+
+impl MotionPermit {
+    /// Whether this permit names the custom input `rule` as it is bound.
+    #[must_use]
+    pub fn names(&self, rule: &Rule) -> bool {
+        (1000..=1015).contains(&rule.id)
+            && self.id == rule.id
+            && self.input == rule.input
+            && self.label == rule.label
     }
 }
 
@@ -162,6 +189,8 @@ impl Key {
 #[derive(Debug, Default)]
 pub struct Monitor {
     rules: Vec<Rule>,
+    /// The custom inputs manual motion may see past.
+    permits: Vec<MotionPermit>,
     head_enabled: bool,
     rows: BTreeMap<Key, Row>,
     /// The vendor's operation state the input rules are armed against: 2
@@ -193,6 +222,20 @@ impl Monitor {
         });
         self.rules = rules;
         self.head_enabled = head_enabled;
+    }
+
+    /// Replaces the custom inputs that jogging, positioning and homing may
+    /// see past. They outlive a change of rules, which they are matched
+    /// against whenever an operation asks.
+    pub fn permit_motion(&mut self, permits: Vec<MotionPermit>) {
+        self.permits = permits;
+    }
+
+    fn motion_permitted(&self, id: u32) -> bool {
+        self.rules
+            .iter()
+            .find(|rule| rule.id == id)
+            .is_some_and(|rule| self.permits.iter().any(|permit| permit.names(rule)))
     }
 
     /// Updates every row from one snapshot.
@@ -323,6 +366,17 @@ impl Monitor {
                         | Concession::XyJog { .. }
                         | Concession::HeadJog { .. }
                 )
+            {
+                return true;
+            }
+            if let Key::Rule(id) = key
+                && matches!(
+                    concession,
+                    Concession::ManualPositioning { .. }
+                        | Concession::XyJog { .. }
+                        | Concession::HeadJog { .. }
+                )
+                && self.motion_permitted(*id)
             {
                 return true;
             }
@@ -517,6 +571,56 @@ mod tests {
         latching.common_reset_acknowledged();
         latching.observe(&snapshot_with(&[(4, 1 << 3)], &[], &[]), &details);
         assert!(latching.blocked().is_none());
+    }
+
+    /// A permitted door lets manual motion and homing proceed while it is
+    /// open; jobs, a job's head search and laser-off setup stay blocked. A
+    /// rewired or renamed door blocks again.
+    #[test]
+    fn a_permitted_custom_input_blocks_jobs_but_not_manual_motion() {
+        let details = DetailCache::default();
+        let open = snapshot_with(&[(4, 0)], &[], &[]);
+        let manual = [
+            Concession::ManualPositioning { other_head_faults: false },
+            Concession::HeadJog { up: true, accompanied: false },
+            Concession::XyJog { other_head_faults: false, allow_limits: false },
+        ];
+        let permit = MotionPermit { id: 1000, input: 4, label: "Door alarm".into() };
+        let mut monitor = Monitor::new(vec![door(false, false)], false);
+        monitor.permit_motion(vec![permit]);
+        monitor.observe(&open, &details);
+        for concession in manual {
+            assert_eq!(monitor.blocked_for(concession), None);
+        }
+        for concession in [
+            Concession::None,
+            Concession::ProcessOnly,
+            Concession::HeadReference,
+            Concession::HeadHome { other_head_faults: false },
+        ] {
+            assert_eq!(monitor.blocked_for(concession).as_deref(), Some("Door alarm"));
+        }
+        assert!(monitor.views().iter().all(|row| row.active && row.blocking));
+
+        let mut rewired = door(false, false);
+        rewired.input = 5;
+        let mut renamed = door(false, false);
+        renamed.label = "Guard alarm".into();
+        for rule in [rewired, renamed] {
+            monitor.configure(vec![rule], false);
+            monitor.observe(&open, &details);
+            for concession in manual {
+                assert!(monitor.blocked_for(concession).is_some());
+            }
+        }
+        monitor.configure(vec![door(false, false)], false);
+        monitor.observe(&open, &details);
+        assert_eq!(monitor.blocked_for(manual[0]), None, "permits outlive a change of rules");
+
+        monitor.permit_motion(Vec::new());
+        for concession in manual {
+            assert_eq!(monitor.blocked_for(concession).as_deref(), Some("Door alarm"));
+        }
     }
 
     /// A run-only input is ignored while idle and armed while a program

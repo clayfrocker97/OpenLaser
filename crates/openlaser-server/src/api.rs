@@ -53,6 +53,7 @@ pub fn router(shared: Shared, ui_dir: std::path::PathBuf) -> Router {
         .route("/api/preflight/action", post(preflight_action))
         .route("/api/touch", post(save_touch))
         .route("/api/sheet-sizes", post(save_sheet_sizes))
+        .route("/api/interlocks", post(save_interlocks))
         .route("/api/postflight", get(postflight_review))
         .route("/api/postflight/action", post(postflight_action))
         .route("/api/postflight/dismiss", post(dismiss_postflight))
@@ -1070,6 +1071,24 @@ async fn save_sheet_sizes(
     Json(change): Json<SheetSizesChange>,
 ) -> Reply {
     shared.lock().await.save_sheet_sizes(change.sizes, &change.expected)?;
+    Ok(ok())
+}
+
+/// The custom inputs jogging and homing may see past, from the list the
+/// caller last read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InterlocksChange {
+    permits: Vec<openlaser_controller::alarms::MotionPermit>,
+    expected: Vec<openlaser_controller::alarms::MotionPermit>,
+}
+
+async fn save_interlocks(
+    State(shared): State<Shared>,
+    Json(change): Json<InterlocksChange>,
+) -> Reply {
+    let permits = shared.lock().await.save_motion_permits(change.permits, &change.expected)?;
+    shared.machine.permit_motion(permits).await.map_err(Error::from)?;
     Ok(ok())
 }
 

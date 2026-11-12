@@ -9,7 +9,7 @@
 //! operation and publishes the state. Stop, hold, release and heartbeat
 //! are accepted while an operation runs; anything else is refused as busy.
 
-use crate::alarms::{Concession, Monitor};
+use crate::alarms::{Concession, Monitor, MotionPermit};
 use crate::bindings::Bindings;
 use crate::config::Config;
 use crate::lease::{Lease, Leases};
@@ -67,6 +67,7 @@ enum Travel {
 enum Command {
     Connect(Option<(SocketAddrV4, Ipv4Addr)>, Reply<Identity>),
     Configure(Box<Bindings>, Reply<()>),
+    PermitMotion(Vec<MotionPermit>, Reply<()>),
     Home { head_only: bool, reply: Reply<()> },
     Calibrate(Reply<Quality>),
     Travel(motion::Request, Travel, Option<Lease>, Reply<()>, Reply<()>),
@@ -115,6 +116,7 @@ impl Command {
         match self {
             Self::Connect(_, reply) => drop(reply.send(Err(error))),
             Self::Configure(_, reply)
+            | Self::PermitMotion(_, reply)
             | Self::Home { reply, .. }
             | Self::SwitchMode(reply)
             | Self::Relieve(_, reply)
@@ -219,6 +221,13 @@ impl Machine {
     /// Installs the machine bindings; allowed whenever nothing is running.
     pub async fn configure(&self, bindings: Bindings) -> Result<()> {
         self.ask(|reply| Command::Configure(Box::new(bindings), reply)).await
+    }
+
+    /// Replaces the custom inputs that jogging, positioning and homing may
+    /// see past; allowed at any time. A move under way stops on the next
+    /// poll if its input is no longer permitted.
+    pub async fn permit_motion(&self, permits: Vec<MotionPermit>) -> Result<()> {
+        self.ask(|reply| Command::PermitMotion(permits, reply)).await
     }
 
     /// Go Origin, or the head-only search that relieves the head reference
@@ -660,6 +669,10 @@ impl Task {
             Command::Configure(bindings, reply) => {
                 let outcome = self.configure(*bindings);
                 self.answer(reply, outcome);
+            }
+            Command::PermitMotion(permits, reply) => {
+                self.monitor.permit_motion(permits);
+                self.answer(reply, Ok(()));
             }
             Command::Home { head_only, reply } => {
                 self.launch(self.prepare_home(head_only), reply, Job::Home);

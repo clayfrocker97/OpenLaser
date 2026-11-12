@@ -32,6 +32,9 @@ pub struct Document {
     pub hold: crate::touch::HoldTimes,
     /// Sheet sizes saved for the stock chooser.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
+    /// The custom inputs, such as a door, that jogging, positioning and
+    /// homing may see past. Jobs, framing and outputs never do.
+    pub motion_permits: Vec<openlaser_controller::alarms::MotionPermit>,
     /// Gas prices and the current job's estimate.
     pub gas: Arc<crate::gas::GasView>,
     /// Changes with every publication.
@@ -145,6 +148,7 @@ impl Serialize for Patch<'_> {
         map.serialize_entry("soft", &d.soft)?;
         map.serialize_entry("hold", &d.hold)?;
         map.serialize_entry("sheet_sizes", &d.sheet_sizes)?;
+        map.serialize_entry("motion_permits", &d.motion_permits)?;
         map.serialize_entry("gas", &d.gas)?;
         map.serialize_entry("machine", &d.machine)?;
         map.serialize_entry("calibration", &d.calibration)?;

@@ -982,6 +982,29 @@ async fn font_uploads_drive_svg_import_and_text_creation_with_explicit_face_sele
     server.close().await;
 }
 
+/// An interlock permit is saved only for a custom input the machine files
+/// bind, from the list the caller last read.
+#[tokio::test]
+async fn interlock_permits_are_checked_before_they_are_saved() {
+    let server = Server::start().await;
+    let change =
+        |permits: &str, expected: &str| format!(r#"{{"permits":{permits},"expected":{expected}}}"#);
+    let door = r#"[{"id":1000,"input":4,"label":"Door alarm"}]"#;
+    let water = r#"[{"id":56,"input":3,"label":"Cooling-water alarm"}]"#;
+    // Nothing is bound before a connection, so nothing can be permitted.
+    for (body, status) in [
+        (change(water, "[]"), 400),
+        (change("[]", door), 409),
+        (change(door, "[]"), 409),
+        (change("[]", "[]"), 200),
+    ] {
+        let (answer, response) = server.request("POST", "/api/interlocks", Some(&body), &[]).await;
+        assert_eq!(answer, status, "{response}");
+        assert!(server.shared.lock().await.document().motion_permits.is_empty());
+    }
+    server.close().await;
+}
+
 /// Hold times are one setting for every screen: saved only from the times the
 /// caller last read, never short enough for a tap, and published to all.
 #[tokio::test]
