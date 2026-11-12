@@ -62,22 +62,22 @@
     void run(() => api.setRoute({ [key]: value, expected: { [key]: saved } }), 'Saved · used from the next connection.');
   }
 
-  // A custom alarm input, such as a door, that jogging and homing may see
-  // past. Letting motion past an interlock is confirmed (DESIGN.md rule 7);
-  // taking that away is not. It saves at once, for every screen.
+  // A custom alarm input, such as a door, that jogging, homing and head
+  // calibration may see past. Letting motion past an interlock is confirmed
+  // (DESIGN.md rule 7); taking that away is not. It saves at once, for every screen.
   const permitted = (rule: RuleView): boolean =>
     doc.motion_permits.some(p => p.id === rule.id && p.input === rule.input && p.label === rule.label);
   async function permitMotion(rule: RuleView): Promise<void> {
     const saved = $state.snapshot(doc.motion_permits);
     const others = saved.filter(p => p.id !== rule.id);
     if (permitted(rule)) {
-      await run(() => api.saveMotionPermits(others, saved), `${rule.label} blocks jogging and homing again.`);
+      await run(() => api.saveMotionPermits(others, saved), `${rule.label} blocks jogging, homing and calibration again.`);
       return;
     }
     const ok = await ui.confirm({
       title: `Move during ${rule.label}?`,
-      body: `Jogging, Go to, Home and the head keys will move the machine while input ${rule.input} reports ${rule.label}, from every screen and the wireless remote. Cutting, framing, the laser and gas still wait for it to clear.`,
-      confirm: 'Allow jog and home',
+      body: `Jogging, Go to, Home, Calibrate Z and the head keys will move the machine while input ${rule.input} reports ${rule.label}, from every screen and the wireless remote. Cutting, framing, the laser and gas still wait for it to clear.`,
+      confirm: 'Allow jog, home and calibrate',
       danger: true,
     });
     if (ok) await run(() => api.saveMotionPermits([...others, { id: rule.id, input: rule.input, label: rule.label }], saved), 'Saved.');
@@ -256,13 +256,13 @@
         </div>
         {#if rule.id >= 1000 && rule.id <= 1015}
           <div class="setting">
-            <div class="lbl">Jog and home during {rule.label}<small>Cutting, framing and outputs always wait for it to clear</small></div>
+            <div class="lbl">Jog, home and calibrate during {rule.label}<small>Cutting, framing and outputs always wait for it to clear</small></div>
             <button
               class="switch"
               role="switch"
               class:on={permitted(rule)}
               aria-checked={permitted(rule)}
-              aria-label="Jog and home during {rule.label}"
+              aria-label="Jog, home and calibrate during {rule.label}"
               onclick={() => permitMotion(rule)}
             ></button>
           </div>

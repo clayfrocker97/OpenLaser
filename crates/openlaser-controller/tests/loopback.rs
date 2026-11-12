@@ -748,9 +748,9 @@ async fn a_door_input_blocks_and_recovers() {
     machine.home(false).await.expect("home once the door closes");
 }
 
-/// A door the operator permitted for manual motion lets the machine home
-/// and jog while it is open, and still refuses a job. Opening it pauses a
-/// running job; withdrawing the permit blocks motion again.
+/// A door the operator permitted for manual motion lets the machine home,
+/// jog and calibrate while it is open, and still refuses a job. Opening it
+/// pauses a running job; withdrawing the permit blocks motion again.
 #[tokio::test]
 async fn a_permitted_door_allows_homing_and_jogging_but_not_a_job() {
     let (_simulator, control, machine) = connected().await;
@@ -760,10 +760,12 @@ async fn a_permitted_door_allows_homing_and_jogging_but_not_a_job() {
     until(&machine, |state| state.blocked.is_some()).await;
     let state = machine.state();
     assert_eq!(state.motion_blocked, None);
-    assert!(state.setup_blocked.is_some(), "head calibration still needs the door closed");
+    assert_eq!(state.setup_blocked, None);
     machine.read_parameters().await.expect("parameters with the door open");
     machine.home(false).await.expect("home with the door open");
     machine.travel(step([1_000, 0], false)).await.expect("jog with the door open");
+    control.calibration_quality(Quality::Good);
+    assert_eq!(machine.calibrate().await, Ok(Quality::Good));
     assert_eq!(
         machine.run(program(&machine, 100, 1.)).await,
         Err(Error::Refused("alarms are active: Door alarm".into()))

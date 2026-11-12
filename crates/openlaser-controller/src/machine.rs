@@ -223,9 +223,9 @@ impl Machine {
         self.ask(|reply| Command::Configure(Box::new(bindings), reply)).await
     }
 
-    /// Replaces the custom inputs that jogging, positioning and homing may
-    /// see past; allowed at any time. A move under way stops on the next
-    /// poll if its input is no longer permitted.
+    /// Replaces the custom inputs that jogging, positioning, homing and head
+    /// calibration may see past; allowed at any time. A move under way stops
+    /// on the next poll if its input is no longer permitted.
     pub async fn permit_motion(&self, permits: Vec<MotionPermit>) -> Result<()> {
         self.ask(|reply| Command::PermitMotion(permits, reply)).await
     }

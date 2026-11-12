@@ -32,8 +32,8 @@ pub struct Document {
     pub hold: crate::touch::HoldTimes,
     /// Sheet sizes saved for the stock chooser.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
-    /// The custom inputs, such as a door, that jogging, positioning and
-    /// homing may see past. Jobs, framing and outputs never do.
+    /// The custom inputs, such as a door, that jogging, positioning, homing
+    /// and head calibration may see past. Jobs, framing and outputs never do.
     pub motion_permits: Vec<openlaser_controller::alarms::MotionPermit>,
     /// Gas prices and the current job's estimate.
     pub gas: Arc<crate::gas::GasView>,

@@ -169,8 +169,8 @@ async fn a_stuck_xy_limit_stays_bounded_and_an_emergency_stop_still_blocks() {
     openlaser_server::shutdown(&shared).await.unwrap();
 }
 
-/// A door the operator permitted lets jogging and homing go on while it is
-/// open and keeps outputs, calibration and cutting closed. The permit is
+/// A door the operator permitted lets jogging, homing and head calibration
+/// go on while it is open and keeps outputs and cutting closed. The permit is
 /// only given to an input the machine files bind, survives a restart, and
 /// closes motion again once withdrawn.
 #[tokio::test]
@@ -216,7 +216,12 @@ async fn a_permitted_door_keeps_axes_and_home_open_and_cutting_closed() {
     control.input(door.input, None);
     until(&shared, 5, |d| d.readiness.outputs.ok).await;
     control.input(door.input, Some(false));
-    until(&shared, 5, |d| !d.readiness.outputs.ok && d.readiness.jog.ok).await;
+    until(&shared, 5, |d| {
+        !d.readiness.outputs.ok && d.readiness.jog.ok && d.readiness.calibrate.ok
+    })
+    .await;
+    assert!(!shared.lock().await.document().readiness.run.ok);
+    assert!(!shared.lock().await.document().readiness.frame.ok);
     control.clear_writes();
     assert!(machine::pulse(&shared, 100, 10).await.is_err());
     assert!(control.writes().is_empty());

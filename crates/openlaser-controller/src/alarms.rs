@@ -74,9 +74,10 @@ impl Rule {
     }
 }
 
-/// A custom input the operator lets jogging, positioning and homing see
-/// past. Jobs, framing and outputs stay blocked by it. It names the input's
-/// whole binding, so one that is renamed or rewired blocks again.
+/// A custom input the operator lets jogging, positioning, homing and head
+/// calibration see past. Jobs, framing and outputs stay blocked by it. It
+/// names the input's whole binding, so one that is renamed or rewired
+/// blocks again.
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -224,9 +225,9 @@ impl Monitor {
         self.head_enabled = head_enabled;
     }
 
-    /// Replaces the custom inputs that jogging, positioning and homing may
-    /// see past. They outlive a change of rules, which they are matched
-    /// against whenever an operation asks.
+    /// Replaces the custom inputs that jogging, positioning, homing and head
+    /// calibration may see past. They outlive a change of rules, which they
+    /// are matched against whenever an operation asks.
     pub fn permit_motion(&mut self, permits: Vec<MotionPermit>) {
         self.permits = permits;
     }
@@ -372,7 +373,8 @@ impl Monitor {
             if let Key::Rule(id) = key
                 && matches!(
                     concession,
-                    Concession::ManualPositioning { .. }
+                    Concession::ProcessOnly
+                        | Concession::ManualPositioning { .. }
                         | Concession::XyJog { .. }
                         | Concession::HeadJog { .. }
                 )
@@ -573,14 +575,15 @@ mod tests {
         assert!(latching.blocked().is_none());
     }
 
-    /// A permitted door lets manual motion and homing proceed while it is
-    /// open; jobs, a job's head search and laser-off setup stay blocked. A
-    /// rewired or renamed door blocks again.
+    /// A permitted door lets manual motion, homing and head calibration
+    /// proceed while it is open. Jobs and a job's head search stay blocked.
+    /// A rewired or renamed door blocks again.
     #[test]
     fn a_permitted_custom_input_blocks_jobs_but_not_manual_motion() {
         let details = DetailCache::default();
         let open = snapshot_with(&[(4, 0)], &[], &[]);
         let manual = [
+            Concession::ProcessOnly,
             Concession::ManualPositioning { other_head_faults: false },
             Concession::HeadJog { up: true, accompanied: false },
             Concession::XyJog { other_head_faults: false, allow_limits: false },
@@ -594,7 +597,6 @@ mod tests {
         }
         for concession in [
             Concession::None,
-            Concession::ProcessOnly,
             Concession::HeadReference,
             Concession::HeadHome { other_head_faults: false },
         ] {
