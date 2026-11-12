@@ -7,7 +7,7 @@
 //! `PHBX.dll`, which this 64-bit process cannot load, so the report layout
 //! below is that DLL's. A button report is six bytes. Bytes 2 and 3 are key
 //! codes (a second key is a chord); byte 5 is a checksum that mixes key 1
-//! with the UTC day the host previously told the handset. Jog directions are
+//! with the stamp the handset put in byte 1. Jog directions are
 //! the codes `MLaser`'s handler passes to its axis move:
 //! `0x11` X−, `0x13` X+, `0x12` Y−, `0x0F` Y+. Other codes are recognized and
 //! logged; they are not acted on until each one is tied to a machine action.
@@ -135,19 +135,19 @@ pub(crate) fn clock_report(day: u8) -> [u8; 8] {
     [0x06, 0xFE, 0xFD, day, 0, 0, 0, 0]
 }
 
-/// Accepts a six-byte button report for this UTC day of the month.
+/// Accepts a six-byte button report.
 ///
-/// The checksum is what `PHBX.dll` compares after `GetSystemTime`: key 1
-/// XOR (day OR NOT byte 1) equals byte 5. `0xFF` in a key slot is discarded,
-/// matching the DLL, which treats it as no key.
-pub(crate) fn decode(packet: &[u8], day: u8) -> Option<Report> {
-    if packet.len() < 6 {
+/// Byte 5 is byte 1 minus key 1, wrapping. That is what this receiver sends,
+/// and it is `PHBX.dll`'s first check when the stamp mixed with the key is
+/// byte 1 itself: `(key1 + !byte1) ^ 0xFF`. The UTC day the host writes is
+/// not in these reports. `0xFF` in a key slot is discarded, matching the DLL,
+/// which treats it as no key.
+pub(crate) fn decode(packet: &[u8]) -> Option<Report> {
+    if packet.len() < 6 || packet[0] != 0x04 {
         return None;
     }
     let packet = &packet[..6];
-    let key1 = packet[2];
-    let mixed = day | !packet[1];
-    if key1 ^ mixed != packet[5] {
+    if packet[1].wrapping_sub(packet[2]) != packet[5] {
         return None;
     }
     Some(Report { keys: [live(packet[2]), live(packet[3])] })
@@ -248,23 +248,20 @@ mod windows {
                 return Outcome::Stopped;
             }
             match events.try_recv() {
-                Ok(Event::Report(bytes)) => {
-                    let day = utc_day();
-                    match decode(&bytes, day) {
-                        Some(report) => {
-                            if report.keys != [0, 0] {
-                                tracing::debug!(?report.keys, "wireless remote keys");
-                            }
-                            apply(shared, &mut hand, report).await;
+                Ok(Event::Report(bytes)) => match decode(&bytes) {
+                    Some(report) => {
+                        if report.keys != [0, 0] {
+                            tracing::debug!(?report.keys, "wireless remote keys");
                         }
-                        None => {
-                            if last_mismatch.is_none_or(|at: Instant| at.elapsed() > CLOCK) {
-                                tracing::info!(?bytes, day, "wireless remote report did not match");
-                                last_mismatch = Some(Instant::now());
-                            }
+                        apply(shared, &mut hand, report).await;
+                    }
+                    None => {
+                        if last_mismatch.is_none_or(|at: Instant| at.elapsed() > CLOCK) {
+                            tracing::info!(?bytes, "wireless remote report did not match");
+                            last_mismatch = Some(Instant::now());
                         }
                     }
-                }
+                },
                 Ok(Event::Lost(error)) => {
                     release(shared, &mut hand).await;
                     return Outcome::Lost(error);
@@ -483,29 +480,41 @@ mod tests {
         Report { keys }
     }
 
-    fn packet(day: u8, byte1: u8, keys: [u8; 2]) -> [u8; 6] {
-        let sum = keys[0] ^ (day | !byte1);
-        [0x04, byte1, keys[0], keys[1], 0, sum]
+    fn packet(stamp: u8, keys: [u8; 2]) -> [u8; 6] {
+        [0x04, stamp, keys[0], keys[1], 0, stamp.wrapping_sub(keys[0])]
+    }
+
+    #[test]
+    fn captured_presses_decode_to_their_directions() {
+        // Reports from this machine's receiver, each rejected by the old day check.
+        assert_eq!(decode(&[4, 16, 0x13, 0, 0, 253]), Some(report([0x13, 0])));
+        assert_eq!(decode(&[4, 16, 0x0F, 0, 0, 1]), Some(report([0x0F, 0])));
+        assert_eq!(decode(&[4, 16, 0x11, 0, 0, 255]), Some(report([0x11, 0])));
+        assert_eq!(decode(&[4, 16, 0, 0, 0, 16]), Some(report([0, 0])));
+        assert_eq!(jog_of(decode(&[4, 16, 0x13, 0, 0, 253]).unwrap()).unwrap().axis, 0);
     }
 
     #[test]
     fn a_matching_report_keeps_both_keys() {
-        let day = 15;
-        let bytes = packet(day, 0xFF, [0x11, 0x0F]);
-        assert_eq!(decode(&bytes, day), Some(report([0x11, 0x0F])));
+        let bytes = packet(0x10, [0x11, 0x0F]);
+        assert_eq!(decode(&bytes), Some(report([0x11, 0x0F])));
     }
 
     #[test]
-    fn the_wrong_day_or_a_short_packet_is_refused() {
-        let bytes = packet(15, 0xA5, [0x13, 0]);
-        assert_eq!(decode(&bytes, 14), None);
-        assert_eq!(decode(&bytes[..5], 15), None);
+    fn a_bad_checksum_or_a_short_packet_is_refused() {
+        let mut bytes = packet(0x10, [0x13, 0]);
+        bytes[5] ^= 1;
+        assert_eq!(decode(&bytes), None);
+        assert_eq!(decode(&bytes[..5]), None);
+        bytes[0] = 0;
+        bytes[5] ^= 1;
+        assert_eq!(decode(&bytes), None);
     }
 
     #[test]
     fn a_blank_key_slot_is_not_a_direction() {
-        let bytes = packet(3, 0, [0xFF, 0x00]);
-        assert_eq!(decode(&bytes, 3), Some(report([0, 0])));
+        let bytes = packet(0x10, [0xFF, 0x00]);
+        assert_eq!(decode(&bytes), Some(report([0, 0])));
         assert_eq!(jog_of(report([0, 0])), None);
     }
 
