@@ -597,7 +597,7 @@ pub async fn pulse(shared: &Shared, duration_ms: u32, power: u8) -> Result<()> {
     let result = (|| {
         let program = openlaser_compiler::pulse::program(duration_ms, &pulse)?;
         let seconds = program.seconds;
-        let upload = binding.program(&program, [1., 1.])?;
+        let upload = binding.program(&program, [1., 1.], false)?;
         if upload.blocks.len() != 1 {
             return Err(Error::Refused("the whole pulse must fit one controller frame".into()));
         }
@@ -1330,7 +1330,7 @@ impl Execution {
             openlaser_compiler::program::Binding { current: self.current(), z_units_per_mm },
             return_to.map(|p| [p[0] - self.sheet_offset[0], p[1] - self.sheet_offset[1]]),
         )?;
-        let upload = self.program(&program, job.settings.counts_per_mm)?;
+        let upload = self.program(&program, job.settings.counts_per_mm, dry_run)?;
         let view = Arc::new(draft::summary(job, &program, upload.blocks.len(), dry_run, plan));
         Ok((upload, view))
     }
@@ -1339,6 +1339,7 @@ impl Execution {
         self,
         program: &openlaser_compiler::program::Program,
         counts: [f64; 2],
+        dry_run: bool,
     ) -> Result<Program> {
         crate::envelope::validate(program, self.position, self.sheet_offset, self.extent, counts)?;
         Ok(Program {
@@ -1359,6 +1360,7 @@ impl Execution {
             mode: self.configuration.mode,
             co2_pwm_type: self.co2_pwm_type,
             expected_seconds: program.seconds,
+            laser_off: dry_run,
         })
     }
 }
@@ -1552,7 +1554,7 @@ pub async fn frame(shared: &Shared) -> Result<()> {
             .map_err(|_| Error::Refused("invalid height-controller scale".into()))?;
         let bounds = crate::envelope::process_bounds(&compiled.job, scale)?;
         let program = openlaser_compiler::frame::program(bounds, binding.current(), &settings)?;
-        let upload = binding.program(&program, settings.counts_per_mm)?;
+        let upload = binding.program(&program, settings.counts_per_mm, true)?;
         let execution = Arc::new(crate::document::ExecutionView {
             id: owner,
             frame: true,

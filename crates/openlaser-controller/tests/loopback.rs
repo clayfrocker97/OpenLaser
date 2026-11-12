@@ -198,6 +198,7 @@ fn program(machine: &Machine, steps: usize, expected_seconds: f64) -> Program {
         mode: LaserMode::Fiber,
         co2_pwm_type: 0,
         expected_seconds,
+        laser_off: false,
     }
 }
 
@@ -749,8 +750,9 @@ async fn a_door_input_blocks_and_recovers() {
 }
 
 /// A door the operator permitted for manual motion lets the machine home,
-/// jog and calibrate while it is open, and still refuses a job. Opening it
-/// pauses a running job; withdrawing the permit blocks motion again.
+/// jog, calibrate and trace a laser-off program while it is open, and still
+/// refuses a cut. Opening it pauses a running cut; withdrawing the permit
+/// blocks motion again.
 #[tokio::test]
 async fn a_permitted_door_allows_homing_and_jogging_but_not_a_job() {
     let (_simulator, control, machine) = connected().await;
@@ -766,6 +768,11 @@ async fn a_permitted_door_allows_homing_and_jogging_but_not_a_job() {
     machine.travel(step([1_000, 0], false)).await.expect("jog with the door open");
     control.calibration_quality(Quality::Good);
     assert_eq!(machine.calibrate().await, Ok(Quality::Good));
+    assert_eq!(machine.state().laser_off_blocked, None);
+    let mut traced = program(&machine, 20, 0.1);
+    traced.laser_off = true;
+    machine.run(traced).await.expect("a frame or dry run with the door open");
+    control.clear_writes();
     assert_eq!(
         machine.run(program(&machine, 100, 1.)).await,
         Err(Error::Refused("alarms are active: Door alarm".into()))

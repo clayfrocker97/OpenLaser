@@ -547,9 +547,22 @@ impl Coordinator {
             self.motion_gate(machine, referenced, blocked.as_deref())
         };
         let compile = self.compile_gate();
-        let frame = self.run_gate(motion(true, &machine.blocked), &compile);
-        // Framing is laser off above the sheet; cutting also needs Z calibrated.
-        let run = if frame.ok { self.calibration_gate(machine) } else { frame.clone() };
+        let frame = self.run_gate(motion(true, &machine.laser_off_blocked), &compile);
+        let cutting = self.run_gate(motion(true, &machine.blocked), &compile);
+        // A dry run traces the job with the beam off, so it follows Frame.
+        // Cutting still needs every alarm clear, then a calibrated head.
+        let started = if self.draft.as_ref().is_some_and(|draft| draft.dry_run) {
+            frame.clone()
+        } else {
+            cutting
+        };
+        let run = if started.ok { self.calibration_gate(machine) } else { started };
+        let resume_blocked =
+            if self.recovery.as_ref().is_some_and(|recovery| recovery.original.dry_run) {
+                &machine.laser_off_blocked
+            } else {
+                &machine.blocked
+            };
         Readiness {
             connect: self.connect_gate(connected),
             home: base(&machine.motion_blocked),
@@ -574,7 +587,7 @@ impl Coordinator {
             compile,
             run,
             resume: if can_resume {
-                motion(true, &machine.blocked)
+                motion(true, resume_blocked)
             } else {
                 Gate::closed("nothing is held")
             },

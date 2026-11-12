@@ -223,9 +223,10 @@ impl Machine {
         self.ask(|reply| Command::Configure(Box::new(bindings), reply)).await
     }
 
-    /// Replaces the custom inputs that jogging, positioning, homing and head
-    /// calibration may see past; allowed at any time. A move under way stops
-    /// on the next poll if its input is no longer permitted.
+    /// Replaces the custom inputs that jogging, positioning, homing, head
+    /// calibration, framing and a laser-off dry run may see past; allowed at
+    /// any time. A move under way stops on the next poll if its input is no
+    /// longer permitted.
     pub async fn permit_motion(&self, permits: Vec<MotionPermit>) -> Result<()> {
         self.ask(|reply| Command::PermitMotion(permits, reply)).await
     }
@@ -461,6 +462,10 @@ impl Job {
     /// What this job may see past when it asks whether it is blocked.
     fn concession(&self, snapshot: &Snapshot) -> Concession {
         match self {
+            Self::Run(run, _) if run.laser_off() => Concession::LaserOff {
+                preparing_head: run.preparing_head(),
+                other_head_faults: home::other_head_faults(snapshot),
+            },
             Self::Run(run, _) if run.preparing_head() => {
                 Concession::HeadHome { other_head_faults: home::other_head_faults(snapshot) }
             }
@@ -927,7 +932,15 @@ impl Task {
         if program.mode != bindings.mode {
             return Err(Error::Refused("the program was compiled for another laser".into()));
         }
-        if let Some(blocked) = self.monitor.blocked() {
+        let blocked = if program.laser_off {
+            self.monitor.blocked_for(Concession::LaserOff {
+                preparing_head: program.prepare_head,
+                other_head_faults: self.snapshot.as_ref().is_some_and(home::other_head_faults),
+            })
+        } else {
+            self.monitor.blocked()
+        };
+        if let Some(blocked) = blocked {
             return Err(Error::Refused(format!("alarms are active: {blocked}")));
         }
         let capacity = self.connected()?.capacity;
@@ -1707,6 +1720,10 @@ impl Task {
                 other_head_faults: self.snapshot.as_ref().is_some_and(home::other_head_faults),
             }),
             setup_blocked: self.monitor.blocked_for(Concession::ProcessOnly),
+            laser_off_blocked: self.monitor.blocked_for(Concession::LaserOff {
+                preparing_head: false,
+                other_head_faults: self.snapshot.as_ref().is_some_and(home::other_head_faults),
+            }),
             xy_jog_blocked: std::array::from_fn(|axis| {
                 [false, true].map(|positive| self.xy_jog_blocked(axis, positive))
             }),

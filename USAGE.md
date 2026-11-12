@@ -534,15 +534,15 @@ XY positioning guard requires it.
 ### Moving with the door open
 
 A custom alarm input from the machine backup, such as the door, normally stops
-every command while it is tripped. To jog and home with the door open, connect,
-open **Settings → Machine → Safety inputs** and switch on **Jog, home and calibrate during
+every command while it is tripped. To move with the beam off while the door is open, connect,
+open **Settings → Machine → Safety inputs** and switch on **Move with the beam off during
 Door alarm**. The screen asks before it saves.
 
 With the switch on, these work while that input is tripped, from every screen
-and the wireless remote: jogging X, Y and the head, Go to, Home, Calibrate Z, and the
-Fiber / CO₂ switch. Start, Resume, Frame, the laser pulse, gas
+and the wireless remote: jogging X, Y and the head, Go to, Home, Calibrate Z,
+Frame and a dry run, and the Fiber / CO₂ switch. Cut, the laser pulse, gas
 tests and manual outputs still wait for the input to clear. Opening the door
-during a job or a frame pauses it. The alarm stays on screen the whole time.
+during a cut pauses it. A frame or a dry run keeps going. The alarm stays on screen the whole time.
 
 The switch belongs to the input as the backup wires and names it. If the backup
 later moves or renames the input, it stops motion again until it is switched on

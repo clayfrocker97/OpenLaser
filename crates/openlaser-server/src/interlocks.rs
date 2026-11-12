@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The custom inputs, such as a door, that the operator lets jogging,
-//! positioning, homing and head calibration see past. Jobs, framing and
-//! outputs always need every input clear. The choice belongs to the machine,
+//! positioning, homing, head calibration, framing and a laser-off dry run see
+//! past. A cut always needs every input clear. The choice belongs to the machine,
 //! so every screen and the wireless remote follow it.
 
 use crate::{Error, Result};

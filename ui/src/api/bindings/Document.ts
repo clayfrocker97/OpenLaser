@@ -62,8 +62,9 @@ hold: HoldTimes,
  */
 sheet_sizes: Array<SheetSize>,
 /**
- * The custom inputs, such as a door, that jogging, positioning, homing
- * and head calibration may see past. Jobs, framing and outputs never do.
+ * The custom inputs, such as a door, that jogging, positioning, homing,
+ * head calibration, framing and a laser-off dry run may see past. A cut
+ * never does.
  */
 motion_permits: Array<MotionPermit>,
 /**

@@ -74,10 +74,10 @@ impl Rule {
     }
 }
 
-/// A custom input the operator lets jogging, positioning, homing and head
-/// calibration see past. Jobs, framing and outputs stay blocked by it. It
-/// names the input's whole binding, so one that is renamed or rewired
-/// blocks again.
+/// A custom input the operator lets jogging, positioning, homing, head
+/// calibration, framing and a laser-off dry run see past. A cut stays
+/// blocked by it. It names the input's whole binding, so one that is
+/// renamed or rewired blocks again.
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -145,6 +145,15 @@ pub enum Concession {
     /// Cooling water and the laser source are needed for processing, not
     /// for a laser-off setup action such as head calibration.
     ProcessOnly,
+    /// A program that does not fire the beam: framing or a dry run. A
+    /// permitted door does not block it. While it is raising the head, the
+    /// missing-reference rows are its own work.
+    LaserOff {
+        /// The run is clearing the head before travel.
+        preparing_head: bool,
+        /// Any head fault beyond the missing-reference warning.
+        other_head_faults: bool,
+    },
     /// Missing-reference conditions allowed while homing or positioning:
     /// both head reference rows
     /// and, while the head feedback permits it, group 1 bit 24.
@@ -374,6 +383,7 @@ impl Monitor {
                 && matches!(
                     concession,
                     Concession::ProcessOnly
+                        | Concession::LaserOff { .. }
                         | Concession::ManualPositioning { .. }
                         | Concession::XyJog { .. }
                         | Concession::HeadJog { .. }
@@ -389,6 +399,11 @@ impl Monitor {
             }
             match concession {
                 Concession::None | Concession::ProcessOnly => false,
+                Concession::LaserOff { preparing_head, other_head_faults } => {
+                    preparing_head
+                        && (matches!(row.id, Some(HEAD_REFERENCE | HEAD_REFERENCE_WARNING))
+                            || (*key == Key::Group1(SPECIAL_GROUP1_BIT) && !other_head_faults))
+                }
                 Concession::HeadReference => row.id == Some(HEAD_REFERENCE),
                 Concession::HeadHome { other_head_faults }
                 | Concession::ManualPositioning { other_head_faults }
@@ -575,15 +590,16 @@ mod tests {
         assert!(latching.blocked().is_none());
     }
 
-    /// A permitted door lets manual motion, homing and head calibration
-    /// proceed while it is open. Jobs and a job's head search stay blocked.
-    /// A rewired or renamed door blocks again.
+    /// A permitted door lets manual motion, homing, head calibration,
+    /// framing and a laser-off dry run proceed while it is open. A cut and a
+    /// cut's head search stay blocked. A rewired or renamed door blocks again.
     #[test]
     fn a_permitted_custom_input_blocks_jobs_but_not_manual_motion() {
         let details = DetailCache::default();
         let open = snapshot_with(&[(4, 0)], &[], &[]);
         let manual = [
             Concession::ProcessOnly,
+            Concession::LaserOff { preparing_head: false, other_head_faults: false },
             Concession::ManualPositioning { other_head_faults: false },
             Concession::HeadJog { up: true, accompanied: false },
             Concession::XyJog { other_head_faults: false, allow_limits: false },
