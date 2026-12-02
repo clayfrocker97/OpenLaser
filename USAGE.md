@@ -234,6 +234,15 @@ nothing goes missing silently.
 Position-dependent correction is finished after placement. Check framing again
 when changing stock, origin, placement or correction.
 
+### W table speed
+
+The W table jogs at a slow and a fast speed, 20 mm/s and 50 mm/s unless
+changed, up to 100 mm/s. Set them under **Settings → Machine → Axes and
+travel** (**Table jog · slow** and **Table jog · fast**), or tap the speed
+beside the W readout on the Run panel; that edits the speed for the current
+Slow/Fast mode. Either way the change is saved at once and used by every
+screen and the wireless remote.
+
 ### Wireless remote
 
 The XHC USB receiver that MLaser used (vendor `10CE`, product `EBA0`) jogs X and
@@ -242,8 +251,9 @@ released. Jogging starts slow. Each press of FAST/STEP switches to fast, then to
 one step of the machine's step length (`ECStepLength`, 1 mm on this machine),
 then back to slow. The Run panel names the mode. Z+ and Z− move the head up and
 down while held, fast in the fast mode and slow otherwise. Hold FN with Z+ or Z−
-to move the W table instead, at 5 mm/s, or 20 mm/s in the fast mode. Quit MLaser first: only one
-program can open the receiver. Other buttons on the handset are recognized and
+to move the W table instead, at the saved slow table speed, or the fast one in
+the fast mode (see below). Quit MLaser first: only one program can open the
+receiver. Other buttons on the handset are recognized and
 recorded in the log; they do not start, pause or frame a job.
 
 ## Several parts in one job

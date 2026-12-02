@@ -202,6 +202,7 @@ export type { SupplyView } from './bindings/SupplyView';
 export type { SvgScale } from './bindings/SvgScale';
 export type { SvgUnits } from './bindings/SvgUnits';
 export type { TableRequest } from './bindings/TableRequest';
+export type { TableSpeeds } from './bindings/TableSpeeds';
 export type { Transform } from './bindings/Transform';
 export type { Usage } from './bindings/Usage';
 export type { Values } from './bindings/Values';

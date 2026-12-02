@@ -20,6 +20,7 @@ import type { RemoteView } from "./RemoteView";
 import type { SheetSize } from "./SheetSize";
 import type { SoftView } from "./SoftView";
 import type { State } from "./State";
+import type { TableSpeeds } from "./TableSpeeds";
 
 /**
  * The whole state, as JSON.
@@ -57,6 +58,10 @@ soft: SoftView,
  * How long held controls must be held, the same on every screen.
  */
 hold: HoldTimes,
+/**
+ * How fast every screen and the wireless remote jog the W table.
+ */
+table_speeds: TableSpeeds,
 /**
  * Sheet sizes saved for the stock chooser.
  */

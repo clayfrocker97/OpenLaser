@@ -4,7 +4,7 @@ import type {
   PostflightReview, ExecutionView, RecoveryChange, TableRequest, Preview, EditHistory, PendingDraft, MergeReview, PreflightConfirmation,
   PreflightIntent, PreflightPreferences, PreflightReview, JobPreflight, HistoryPage, HoldTimes, Document, DraftView, Lease, Features,
   LeadOverride, ItemChange, JogRequest, LaserMode, NewRecipe, RecipeImport, RecipePreview, OutputRequest, Anchor, PickView, RecipeChange,
-  RouteChange, Transform, MotionPermit,
+  RouteChange, Transform, MotionPermit, TableSpeeds,
 } from './index';
 import { server } from '../stores/server.svelte';
 import type { SheetPage, SheetView, SaveRemnant, NestSheetPreview, CorrectionView, CorrectionChange, NestRequest, NestView, StockChoice } from './index';
@@ -164,6 +164,8 @@ export const api = {
   savePreflightPreferences: (preferences: PreflightPreferences) => post('/api/preflight/preferences', preferences),
   /** Hold times for every screen, refused if they changed since `expected` was read. */
   saveHoldTimes: (hold: HoldTimes, expected: HoldTimes) => post('/api/touch', { hold, expected }),
+  /** Table jog speeds for every screen and the remote, refused if they changed since `expected` was read. */
+  saveTableSpeeds: (speeds: TableSpeeds, expected: TableSpeeds) => post('/api/table-speeds', { speeds, expected }),
   /** The custom inputs jogging and homing may see past, refused if they changed since `expected` was read. */
   saveMotionPermits: (permits: MotionPermit[], expected: MotionPermit[]) => post('/api/interlocks', { permits, expected }),
   /** The saved sheet sizes for every screen, refused if they changed since `expected` was read. */

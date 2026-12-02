@@ -15,6 +15,7 @@
   import { SETTINGS_PAGES } from '../lib/navigation';
   import { APP_VERSION } from '../lib/version';
   import { settingsEdits } from '../lib/settings-edits.svelte';
+  import { editTableSpeed } from '../lib/table-speeds';
   import { access, rememberLayout } from '../lib/access.svelte';
   import { api } from '../api/client';
   import type { RuleView } from '../api';
@@ -239,6 +240,14 @@
       <div class="setting"><div class="lbl">X travel<small>soft limits</small></div><div class="val">{travel(0)}</div></div>
       <div class="setting"><div class="lbl">Y travel<small>soft limits</small></div><div class="val">{travel(1)}</div></div>
       <div class="setting"><div class="lbl">Jog speeds<small>slow · fast</small></div><div class="val">{jogSpeedsText}</div></div>
+      <div class="setting">
+        <div class="lbl">Table jog · slow<small>W table · every screen and the remote</small></div>
+        <button class="val" data-numpad onclick={() => editTableSpeed(false)}>{quantity(doc.table_speeds.slow_mm_s, 'mm/s')}</button>
+      </div>
+      <div class="setting">
+        <div class="lbl">Table jog · fast<small>W table · every screen and the remote</small></div>
+        <button class="val" data-numpad onclick={() => editTableSpeed(true)}>{quantity(doc.table_speeds.fast_mm_s, 'mm/s')}</button>
+      </div>
       <div class="setting">
         <div class="lbl">Home<small>on this connection</small></div>
         <div class="val">{machine.session.homed ? 'done' : 'needed'}</div>
