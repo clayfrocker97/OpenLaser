@@ -240,7 +240,9 @@ The XHC USB receiver that MLaser used (vendor `10CE`, product `EBA0`) jogs X and
 Y while its direction buttons are held. The move stops when the button is
 released. Jogging starts slow. Each press of FAST/STEP switches to fast, then to
 one step of the machine's step length (`ECStepLength`, 1 mm on this machine),
-then back to slow. The Run panel names the mode. Quit MLaser first: only one
+then back to slow. The Run panel names the mode. Z+ and Z− move the head up and
+down while held, fast in the fast mode and slow otherwise. Hold FN with Z+ or Z−
+to move the W table instead, at 5 mm/s, or 20 mm/s in the fast mode. Quit MLaser first: only one
 program can open the receiver. Other buttons on the handset are recognized and
 recorded in the log; they do not start, pause or frame a job.
 

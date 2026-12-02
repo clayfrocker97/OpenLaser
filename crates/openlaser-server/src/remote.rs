@@ -11,10 +11,12 @@
 //! the codes `MLaser`'s handler passes to its axis move:
 //! `0x11` X−, `0x13` X+, `0x12` Y−, `0x0F` Y+. FAST/STEP is `0x0D` while the
 //! button is held. Each press cycles slow continuous, fast continuous, and
-//! one step of the machine's step length. Other codes are recognized and logged.
+//! one step of the machine's step length. `0x10` and `0x0E` are Z+ and Z−,
+//! which jog the head; with FN (`0x0B`) held in the other slot they jog the
+//! W table instead. Other codes are recognized and logged.
 
 use crate::coordinator::Shared;
-use crate::machine::JogRequest;
+use crate::machine::{JogRequest, OutputRequest, TableRequest};
 use openlaser_controller::lease::Lease;
 use std::time::Duration;
 
@@ -40,7 +42,7 @@ pub(crate) struct Report {
 #[derive(Clone, Debug)]
 pub(crate) enum Effect {
     /// Begin a jog. A step has no lease; a continuous jog is held under one.
-    Start(JogRequest, Option<Lease>),
+    Start(Motion, Option<Lease>),
     /// The continuous jog was released, or replaced by another move.
     End(Lease),
 }
@@ -79,10 +81,30 @@ impl Pace {
     }
 }
 
+/// The move a press starts.
+#[derive(Clone, Debug)]
+pub(crate) enum Motion {
+    /// X, Y, or a diagonal.
+    Xy(JogRequest),
+    /// The head's Z drive, held.
+    Head(OutputRequest),
+    /// The W table, held.
+    Table(TableRequest),
+}
+
 /// FAST/STEP. While this handset's button is held the report is key `0x0D`.
-/// MLaser also treats `0x0B` in either slot as its jog modifier, and `0x06`
-/// has appeared as a separate non-direction press.
-const FAST_STEP: [u8; 3] = [0x0D, 0x0B, 0x06];
+const FAST_STEP: [u8; 1] = [0x0D];
+/// FN, held in one slot while Z+ or Z− is in the other to move W instead.
+const FN: u8 = 0x0B;
+const Z_UP: u8 = 0x10;
+const Z_DOWN: u8 = 0x0E;
+/// Axis numbers for the head and the table; 0 and 1 are X and Y.
+const HEAD: usize = 2;
+const TABLE: usize = 3;
+/// W speeds for the slow and fast paces, matching the run panel's default
+/// for slow.
+const TABLE_SLOW_MM_S: f64 = 5.;
+const TABLE_FAST_MM_S: f64 = 20.;
 
 /// The jog currently owned by the handset, if a direction is held.
 #[derive(Default)]
@@ -102,13 +124,20 @@ struct Jog {
     pace: Pace,
 }
 
+impl Jog {
+    /// The head and the table only move while held; Step applies to X and Y.
+    const fn held(self) -> bool {
+        self.pace.held() || self.axis >= HEAD
+    }
+}
+
 impl Hand {
     fn lease(&self) -> Lease {
         Lease { client: "handheld".to_owned(), sequence: self.sequence }
     }
 
     fn lease_for(&self, jog: Jog) -> Option<Lease> {
-        jog.pace.held().then(|| self.lease())
+        jog.held().then(|| self.lease())
     }
 
     /// A new FAST/STEP press, not a hold of the same press.
@@ -130,7 +159,7 @@ fn transition(hand: &mut Hand, wanted: Option<Jog>, step_mm: f64) -> Vec<Effect>
     match (hand.active, wanted) {
         (Some(current), Some(next)) if current == next => Vec::new(),
         (Some(current), Some(next)) => {
-            let end = current.pace.held().then(|| hand.lease());
+            let end = current.held().then(|| hand.lease());
             hand.sequence += 1;
             hand.active = Some(next);
             let mut effects = Vec::new();
@@ -144,7 +173,7 @@ fn transition(hand: &mut Hand, wanted: Option<Jog>, step_mm: f64) -> Vec<Effect>
             vec![Effect::Start(request(next, step_mm), hand.lease_for(next))]
         }
         (Some(current), None) => {
-            let end = current.pace.held().then(|| hand.lease());
+            let end = current.held().then(|| hand.lease());
             hand.active = None;
             end.map(Effect::End).into_iter().collect()
         }
@@ -152,27 +181,39 @@ fn transition(hand: &mut Hand, wanted: Option<Jog>, step_mm: f64) -> Vec<Effect>
     }
 }
 
-fn request(jog: Jog, step_mm: f64) -> JogRequest {
-    JogRequest {
-        axis: jog.axis,
-        positive: jog.positive,
-        step_mm: if jog.pace.held() { None } else { Some(step_mm) },
-        fast: jog.pace == Pace::Fast,
-        diagonal: jog.diagonal,
+fn request(jog: Jog, step_mm: f64) -> Motion {
+    let fast = jog.pace == Pace::Fast;
+    match jog.axis {
+        HEAD => Motion::Head(OutputRequest::HeadJog { up: jog.positive, fast }),
+        TABLE => Motion::Table(TableRequest {
+            positive: jog.positive,
+            speed_mm_s: if fast { TABLE_FAST_MM_S } else { TABLE_SLOW_MM_S },
+        }),
+        axis => Motion::Xy(JogRequest {
+            axis,
+            positive: jog.positive,
+            step_mm: if jog.pace.held() { None } else { Some(step_mm) },
+            fast,
+            diagonal: jog.diagonal,
+        }),
     }
 }
 
 /// The held direction at `pace`, or nothing when the pad is released or the
-/// two directions of one axis contradict. FAST/STEP is not a direction.
+/// two directions of one axis contradict. FAST/STEP and FN alone are not
+/// directions. X and Y win over Z when both are held.
 fn jog_of(report: Report, pace: Pace) -> Option<Jog> {
     let mut x = None;
     let mut y = None;
+    let mut z = None;
     for key in report.keys {
         match key {
             0x11 => assign(&mut x, false),
             0x13 => assign(&mut x, true),
             0x12 => assign(&mut y, false),
             0x0F => assign(&mut y, true),
+            Z_UP => assign(&mut z, true),
+            Z_DOWN => assign(&mut z, false),
             _ => {}
         }
     }
@@ -182,7 +223,10 @@ fn jog_of(report: Report, pace: Pace) -> Option<Jog> {
         (Some(positive), Some(other)) => {
             Some(Jog { axis: 0, positive, diagonal: Some(other), pace })
         }
-        (None, None) => None,
+        (None, None) => z.map(|positive| {
+            let axis = if report.keys.contains(&FN) { TABLE } else { HEAD };
+            Jog { axis, positive, diagonal: None, pace }
+        }),
     }
 }
 
@@ -248,7 +292,7 @@ async fn drive(shared: Shared) {
 #[cfg(windows)]
 mod windows {
     use super::{
-        CLOCK, HEARTBEAT, Hand, PRODUCT, Report, VENDOR, clock_report, decode, transition,
+        CLOCK, HEARTBEAT, Hand, Lease, PRODUCT, Report, VENDOR, clock_report, decode, transition,
     };
     use crate::coordinator::Shared;
     use crate::document::RemoteView;
@@ -345,7 +389,7 @@ mod windows {
                     return Outcome::Lost("the remote reader stopped".to_owned());
                 }
             }
-            if hand.active.is_some_and(|jog| jog.pace.held()) && last_beat.elapsed() >= HEARTBEAT {
+            if hand.active.is_some_and(super::Jog::held) && last_beat.elapsed() >= HEARTBEAT {
                 let lease = hand.lease();
                 if let Err(error) = crate::machine::heartbeat(shared, lease) {
                     tracing::debug!(%error, "wireless remote heartbeat");
@@ -364,8 +408,8 @@ mod windows {
         let wanted = super::jog_of(report, hand.pace);
         for effect in transition(hand, wanted, step) {
             match effect {
-                super::Effect::Start(request, lease) => {
-                    if let Err(error) = crate::machine::jog(shared, request, lease.clone()).await {
+                super::Effect::Start(motion, lease) => {
+                    if let Err(error) = begin(shared, motion, lease.clone()).await {
                         // The run panel already says why a jog is refused.
                         tracing::info!(%error, "wireless remote");
                         hand.active = None;
@@ -380,6 +424,23 @@ mod windows {
                     }
                 }
             }
+        }
+    }
+
+    async fn begin(
+        shared: &Shared,
+        motion: super::Motion,
+        lease: Option<Lease>,
+    ) -> crate::Result<()> {
+        let held = || {
+            lease
+                .clone()
+                .ok_or_else(|| crate::Error::Request("a held move needs a press identity".into()))
+        };
+        match motion {
+            super::Motion::Xy(request) => crate::machine::jog(shared, request, lease.clone()).await,
+            super::Motion::Head(request) => crate::machine::outputs(shared, request, held()?).await,
+            super::Motion::Table(request) => crate::machine::table(shared, request, held()?).await,
         }
     }
 
@@ -564,7 +625,11 @@ mod windows {
 
 #[cfg(test)]
 mod tests {
-    use super::{FAST_STEP, Hand, Jog, Pace, Report, clock_report, decode, jog_of, transition};
+    use super::{
+        FAST_STEP, HEAD, Hand, Jog, Motion, Pace, Report, TABLE, clock_report, decode, jog_of,
+        transition,
+    };
+    use crate::machine::OutputRequest;
 
     fn report(keys: [u8; 2]) -> Report {
         Report { keys }
@@ -638,11 +703,13 @@ mod tests {
         assert_eq!(hand.pace, Pace::Fast);
         assert!(!hand.pace(report([FAST_STEP[0], 0])), "holding the button does not cycle again");
         assert!(!hand.pace(report([0, 0])));
-        assert!(hand.pace(report([FAST_STEP[1], 0])));
+        assert!(hand.pace(report([0, FAST_STEP[0]])));
         assert_eq!(hand.pace, Pace::Step);
         let pace = hand.pace;
         let started = transition(&mut hand, jog_of(report([0x13, 0]), pace), 1.);
-        let super::Effect::Start(request, lease) = &started[0] else { panic!("one step") };
+        let super::Effect::Start(Motion::Xy(request), lease) = &started[0] else {
+            panic!("one step")
+        };
         assert_eq!((request.step_mm, request.fast, lease.is_none()), (Some(1.), false, true));
         assert!(transition(&mut hand, None, 1.).is_empty(), "releasing a step does not stop it");
         assert!(!hand.pace(report([0, 0])));
@@ -669,11 +736,51 @@ mod tests {
         let effects = transition(&mut hand, Some(moved(1, false, Pace::Fast)), 1.);
         assert!(matches!(effects.as_slice(), [super::Effect::End(_), super::Effect::Start(_, _)]));
         let super::Effect::End(released) = &effects[0] else { panic!("release first") };
-        let super::Effect::Start(request, Some(started)) = &effects[1] else {
+        let super::Effect::Start(Motion::Xy(request), Some(started)) = &effects[1] else {
             panic!("then start")
         };
         assert!(request.fast);
         assert!(started.sequence > released.sequence);
+    }
+
+    #[test]
+    fn z_moves_the_head_and_fn_with_z_moves_the_table() {
+        // Captured from this handset: Z+, Z−, FN held, FN+Z+, FN+Z−.
+        let z_up = decode(&[4, 16, 16, 0, 0, 0]).unwrap();
+        let z_down = decode(&[4, 16, 14, 0, 0, 2]).unwrap();
+        let fn_alone = decode(&[4, 16, 11, 0, 0, 5]).unwrap();
+        let w_up = decode(&[4, 16, 11, 16, 0, 5]).unwrap();
+        let w_down = decode(&[4, 16, 11, 14, 0, 5]).unwrap();
+        assert_eq!(jog_of(z_up, Pace::Slow), Some(moved(HEAD, true, Pace::Slow)));
+        assert_eq!(jog_of(z_down, Pace::Slow), Some(moved(HEAD, false, Pace::Slow)));
+        assert_eq!(jog_of(fn_alone, Pace::Slow), None);
+        assert_eq!(jog_of(w_up, Pace::Slow), Some(moved(TABLE, true, Pace::Slow)));
+        assert_eq!(jog_of(w_down, Pace::Slow), Some(moved(TABLE, false, Pace::Slow)));
+
+        let mut hand = Hand::default();
+        assert!(!hand.pace(fn_alone), "FN is not FAST/STEP");
+        assert!(!hand.pace(w_up));
+    }
+
+    #[test]
+    fn the_head_and_table_are_held_even_in_step_pace() {
+        let mut hand = Hand::default();
+        let started = transition(&mut hand, Some(moved(HEAD, true, Pace::Fast)), 1.);
+        let [super::Effect::Start(Motion::Head(OutputRequest::HeadJog { up, fast }), Some(_))] =
+            started.as_slice()
+        else {
+            panic!("a held head jog")
+        };
+        assert!(*up && *fast);
+        let swapped = transition(&mut hand, Some(moved(TABLE, false, Pace::Step)), 1.);
+        let [super::Effect::End(_), super::Effect::Start(Motion::Table(table), Some(_))] =
+            swapped.as_slice()
+        else {
+            panic!("the head is released before the table starts")
+        };
+        assert!(!table.positive && table.speed_mm_s > 0.);
+        let ended = transition(&mut hand, None, 1.);
+        assert!(matches!(ended.as_slice(), [super::Effect::End(_)]), "releasing stops the table");
     }
 
     #[test]
