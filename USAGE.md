@@ -255,9 +255,15 @@ to move the W table instead, at the saved slow table speed, or the fast one in
 the fast mode (see below). FN with Z-Calibration starts **Calibrate Z**, the
 same as the button in the app, once per press. It follows the same door and
 readiness rules as the app's button and is refused while the machine is busy. Z-Calibration
-without FN does nothing. Quit MLaser first: only one program can open the
+without FN does nothing. Pause holds a running job, the same as the Pause
+button, once each time it is pressed. It does not resume. Resume stays the
+app's hold-to-start, which checks gas before it continues. FN with Pause does
+nothing. STOP stops the machine, the same as the Stop button, once each time
+it is pressed, whether or not FN is held, and releases a jog the remote is
+holding. A refusal is written to the log, the same way a refused jog is.
+Quit MLaser first: only one program can open the
 receiver. Other buttons on the handset are recognized and
-recorded in the log; they do not start, pause or frame a job.
+recorded in the log; they do not start or frame a job.
 
 ## Several parts in one job
 

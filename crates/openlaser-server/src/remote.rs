@@ -14,7 +14,10 @@
 //! one step of the machine's step length. `0x10` and `0x0E` are Z+ and Z−,
 //! which jog the head; with FN (`0x0B`) held in the other slot they jog the
 //! W table instead. FN with Z-Calibration (`0x0C`) calibrates Z once per
-//! press. Other codes are recognized and logged.
+//! press. Pause (`0x09`) holds a running job once per press and does not
+//! resume; FN+Pause is not assigned. STOP (`0x0A`) stops the machine once
+//! per press, with or without FN, and releases a jog this handset is
+//! holding. Other codes are recognized and logged.
 
 use crate::coordinator::Shared;
 use crate::machine::{JogRequest, OutputRequest, TableRequest};
@@ -102,6 +105,10 @@ const Z_UP: u8 = 0x10;
 const Z_DOWN: u8 = 0x0E;
 /// Z-Calibration. With FN held it calibrates Z; alone it does nothing.
 const Z_CALIBRATE: u8 = 0x0C;
+/// Pause, like the run panel's Pause. FN+Pause is not assigned.
+const PAUSE: u8 = 0x09;
+/// STOP, with or without FN.
+const STOP: u8 = 0x0A;
 /// Axis numbers for the head and the table; 0 and 1 are X and Y.
 const HEAD: usize = 2;
 const TABLE: usize = 3;
@@ -125,6 +132,10 @@ struct Hand {
     pace_down: bool,
     /// FN+Z-Calibration was down on the previous report.
     calibrate_down: bool,
+    /// Pause was down on the previous report.
+    pause_down: bool,
+    /// STOP was down on the previous report.
+    stop_down: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +178,24 @@ impl Hand {
         let down = report.keys.contains(&FN) && report.keys.contains(&Z_CALIBRATE);
         let pressed = down && !self.calibrate_down;
         self.calibrate_down = down;
+        pressed
+    }
+
+    /// A new Pause press. FN+Pause is left unmapped, and releasing FN while
+    /// Pause is still held is not another press. Pause takes no lease.
+    fn pause(&mut self, report: Report) -> bool {
+        let down = report.keys.contains(&PAUSE);
+        let pressed = down && !self.pause_down && !report.keys.contains(&FN);
+        self.pause_down = down;
+        pressed
+    }
+
+    /// A new STOP press. FN in the other slot does not change it, and a hold
+    /// does not stop again. STOP takes no lease of its own.
+    fn stop(&mut self, report: Report) -> bool {
+        let down = report.keys.contains(&STOP);
+        let pressed = down && !self.stop_down;
+        self.stop_down = down;
         pressed
     }
 }
@@ -218,10 +247,15 @@ fn request(jog: Jog, settings: Settings) -> Motion {
     }
 }
 
-/// The held direction at `pace`, or nothing when the pad is released or the
-/// two directions of one axis contradict. FAST/STEP and FN alone are not
-/// directions. X and Y win over Z when both are held.
+/// The held direction at `pace`, or nothing when the pad is released, STOP is
+/// held, or the two directions of one axis contradict. FAST/STEP, FN and
+/// Pause are not directions. STOP is not one either, with or without FN, so
+/// the jog this handset was holding ends and its lease is released. X and Y
+/// win over Z when both are held.
 fn jog_of(report: Report, pace: Pace) -> Option<Jog> {
+    if report.keys.contains(&STOP) {
+        return None;
+    }
     let mut x = None;
     let mut y = None;
     let mut z = None;
@@ -420,6 +454,21 @@ mod windows {
     }
 
     async fn apply(shared: &Shared, hand: &mut Hand, report: Report) {
+        // One shot per press, with no lease. A refusal is logged the same
+        // way as a jog the machine will not start. STOP ends a held jog
+        // below, because `jog_of` treats it as no direction.
+        if hand.stop(report) {
+            match crate::machine::stop(shared).await {
+                Ok(()) => tracing::info!("wireless remote stop"),
+                Err(error) => tracing::info!(%error, "wireless remote"),
+            }
+        }
+        if hand.pause(report) {
+            match crate::machine::hold(shared).await {
+                Ok(()) => tracing::info!("wireless remote pause"),
+                Err(error) => tracing::info!(%error, "wireless remote"),
+            }
+        }
         if hand.pace(report) {
             tracing::info!(keys = ?report.keys, pace = ?hand.pace, "wireless remote pace");
         }
@@ -654,8 +703,8 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::{
-        FAST_STEP, HEAD, Hand, Jog, Motion, Pace, Report, Settings, TABLE, clock_report, decode,
-        jog_of, transition,
+        FAST_STEP, FN, HEAD, Hand, Jog, Motion, PAUSE, Pace, Report, STOP, Settings, TABLE,
+        clock_report, decode, jog_of, transition,
     };
     use crate::machine::OutputRequest;
     use crate::table_jog::TableSpeeds;
@@ -856,5 +905,106 @@ mod tests {
     #[test]
     fn the_clock_packet_carries_the_day_after_the_vendor_prefix() {
         assert_eq!(clock_report(9), [0x06, 0xFE, 0xFD, 9, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn pause_and_stop_follow_the_captured_keys() {
+        // Pause is 0x09. FN+Pause is [0x0B, 0x09] and is not assigned.
+        // STOP is 0x0A. FN+STOP is [0x0B, 0x0A] and still stops.
+        let pause = decode(&packet(0x10, [PAUSE, 0])).unwrap();
+        let fn_pause = decode(&packet(0x10, [FN, PAUSE])).unwrap();
+        let stop = decode(&packet(0x10, [STOP, 0])).unwrap();
+        let fn_stop = decode(&packet(0x10, [FN, STOP])).unwrap();
+        let released = report([0, 0]);
+        assert_eq!(
+            (pause, fn_pause, stop, fn_stop),
+            (report([0x09, 0]), report([0x0B, 0x09]), report([0x0A, 0]), report([0x0B, 0x0A]))
+        );
+        for keys in [pause, fn_pause, stop, fn_stop] {
+            assert_eq!(jog_of(keys, Pace::Slow), None, "{keys:?} is not a jog");
+        }
+
+        let mut hand = Hand::default();
+        assert!(hand.pause(pause));
+        assert!(!hand.pause(pause), "holding Pause does not pause again");
+        assert!(!hand.pause(released));
+        assert!(hand.pause(pause), "a second press pauses again");
+        assert!(!hand.pause(released));
+        assert!(!hand.pause(fn_pause), "FN+Pause is unmapped");
+        assert!(!hand.pause(pause), "letting FN go while Pause is held is not a new press");
+        assert!(!hand.pause(released));
+        assert!(hand.pause(pause), "Pause works again after it is released");
+        assert_eq!(hand.sequence, 0, "Pause takes no lease");
+        assert!(hand.active.is_none());
+
+        assert!(hand.stop(stop));
+        assert!(!hand.stop(stop), "holding STOP does not stop again");
+        assert!(!hand.stop(released));
+        assert!(hand.stop(fn_stop), "STOP fires with FN held");
+        assert!(!hand.stop(fn_stop), "holding FN+STOP does not stop again");
+        assert!(!hand.stop(stop), "letting FN go while STOP is held is not a new press");
+        assert!(!hand.stop(released));
+        assert!(hand.stop(stop), "STOP works again after it is released");
+        assert_eq!(hand.sequence, 0, "STOP takes no lease");
+
+        assert!(!hand.pace(pause) && !hand.pace(fn_pause));
+        assert!(!hand.pace(stop) && !hand.pace(fn_stop));
+        assert!(!hand.calibrate(fn_pause) && !hand.calibrate(fn_stop));
+        assert!(!hand.pause(stop) && !hand.stop(pause));
+    }
+
+    #[test]
+    fn stop_releases_a_held_jog_and_pause_does_not() {
+        let stop = decode(&packet(0x10, [STOP, 0])).unwrap();
+        let fn_stop = decode(&packet(0x10, [FN, STOP])).unwrap();
+        let mut hand = Hand::default();
+        let started = transition(&mut hand, Some(moved(0, true, Pace::Slow)), settings());
+        let super::Effect::Start(_, Some(lease)) = &started[0] else { panic!("a held jog") };
+        let sequence = lease.sequence;
+        let pace = hand.pace;
+        let ended = transition(&mut hand, jog_of(stop, pace), settings());
+        let super::Effect::End(released) = &ended[0] else { panic!("STOP releases the jog lease") };
+        assert_eq!((released.sequence, released.client.as_str()), (sequence, "handheld"));
+        assert!(hand.active.is_none());
+        assert!(
+            transition(&mut hand, jog_of(stop, pace), settings()).is_empty(),
+            "holding STOP does not release again"
+        );
+
+        let started = transition(&mut hand, Some(moved(HEAD, false, Pace::Fast)), settings());
+        assert!(matches!(
+            started.as_slice(),
+            [super::Effect::Start(
+                Motion::Head(OutputRequest::HeadJog { up: false, fast: true }),
+                Some(_)
+            )]
+        ));
+        let ended = transition(&mut hand, jog_of(fn_stop, Pace::Fast), settings());
+        assert!(
+            matches!(ended.as_slice(), [super::Effect::End(_)]),
+            "FN+STOP releases the head jog"
+        );
+
+        // A direction still held in the other slot does not keep the lease.
+        transition(&mut hand, Some(moved(1, true, Pace::Slow)), settings());
+        let ended = transition(&mut hand, jog_of(report([STOP, 0x0F]), Pace::Slow), settings());
+        assert!(matches!(ended.as_slice(), [super::Effect::End(_)]));
+
+        let started = transition(&mut hand, Some(moved(0, true, Pace::Step)), settings());
+        assert!(
+            matches!(started.as_slice(), [super::Effect::Start(_, None)]),
+            "a step has no lease"
+        );
+        assert!(
+            transition(&mut hand, jog_of(stop, Pace::Step), settings()).is_empty(),
+            "STOP has no step lease to release"
+        );
+        assert!(hand.active.is_none());
+
+        transition(&mut hand, Some(moved(0, false, Pace::Slow)), settings());
+        let before = hand.sequence;
+        assert!(hand.pause(decode(&packet(0x10, [PAUSE, 0])).unwrap()));
+        assert!(hand.active.is_some(), "Pause does not drop the jog");
+        assert_eq!(hand.sequence, before, "Pause takes no lease");
     }
 }
