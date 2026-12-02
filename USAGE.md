@@ -252,7 +252,10 @@ one step of the machine's step length (`ECStepLength`, 1 mm on this machine),
 then back to slow. The Run panel names the mode. Z+ and Z− move the head up and
 down while held, fast in the fast mode and slow otherwise. Hold FN with Z+ or Z−
 to move the W table instead, at the saved slow table speed, or the fast one in
-the fast mode (see below). Quit MLaser first: only one program can open the
+the fast mode (see below). FN with Z-Calibration starts **Calibrate Z**, the
+same as the button in the app, once per press. It follows the same door and
+readiness rules as the app's button and is refused while the machine is busy. Z-Calibration
+without FN does nothing. Quit MLaser first: only one program can open the
 receiver. Other buttons on the handset are recognized and
 recorded in the log; they do not start, pause or frame a job.
 

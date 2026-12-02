@@ -13,7 +13,8 @@
 //! button is held. Each press cycles slow continuous, fast continuous, and
 //! one step of the machine's step length. `0x10` and `0x0E` are Z+ and Z−,
 //! which jog the head; with FN (`0x0B`) held in the other slot they jog the
-//! W table instead. Other codes are recognized and logged.
+//! W table instead. FN with Z-Calibration (`0x0C`) calibrates Z once per
+//! press. Other codes are recognized and logged.
 
 use crate::coordinator::Shared;
 use crate::machine::{JogRequest, OutputRequest, TableRequest};
@@ -99,6 +100,8 @@ const FAST_STEP: [u8; 1] = [0x0D];
 const FN: u8 = 0x0B;
 const Z_UP: u8 = 0x10;
 const Z_DOWN: u8 = 0x0E;
+/// Z-Calibration. With FN held it calibrates Z; alone it does nothing.
+const Z_CALIBRATE: u8 = 0x0C;
 /// Axis numbers for the head and the table; 0 and 1 are X and Y.
 const HEAD: usize = 2;
 const TABLE: usize = 3;
@@ -120,6 +123,8 @@ struct Hand {
     pace: Pace,
     /// FAST/STEP was down on the previous report, so a hold does not cycle again.
     pace_down: bool,
+    /// FN+Z-Calibration was down on the previous report.
+    calibrate_down: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +159,14 @@ impl Hand {
         if pressed {
             self.pace = self.pace.next();
         }
+        pressed
+    }
+
+    /// A new FN+Z-Calibration press, not a hold of the same press.
+    fn calibrate(&mut self, report: Report) -> bool {
+        let down = report.keys.contains(&FN) && report.keys.contains(&Z_CALIBRATE);
+        let pressed = down && !self.calibrate_down;
+        self.calibrate_down = down;
         pressed
     }
 }
@@ -409,6 +422,12 @@ mod windows {
     async fn apply(shared: &Shared, hand: &mut Hand, report: Report) {
         if hand.pace(report) {
             tracing::info!(keys = ?report.keys, pace = ?hand.pace, "wireless remote pace");
+        }
+        if hand.calibrate(report) {
+            match crate::machine::calibrate(shared).await {
+                Ok(()) => tracing::info!("wireless remote calibrate Z"),
+                Err(error) => tracing::info!(%error, "wireless remote"),
+            }
         }
         let settings = super::Settings {
             step_mm: step_length(shared).await,
@@ -811,6 +830,27 @@ mod tests {
             };
             assert_eq!(table.speed_mm_s, speed, "{pace:?}");
         }
+    }
+
+    #[test]
+    fn fn_with_z_calibration_calibrates_once_per_press() {
+        // Captured from this handset: FN held, FN+Z-Calibration, Z-Calibration alone, released.
+        let fn_alone = decode(&[4, 16, 11, 0, 0, 21]).unwrap();
+        let calibrate = decode(&[4, 16, 11, 12, 0, 21]).unwrap();
+        let without_fn = decode(&[4, 16, 12, 0, 0, 20]).unwrap();
+        let released = decode(&[4, 16, 0, 0, 0, 0]).unwrap();
+        assert_eq!(calibrate, report([0x0B, 0x0C]));
+        assert_eq!(jog_of(calibrate, Pace::Slow), None, "Z-Calibration is not a jog");
+
+        let mut hand = Hand::default();
+        assert!(!hand.calibrate(fn_alone));
+        assert!(hand.calibrate(calibrate));
+        assert!(!hand.calibrate(calibrate), "holding does not calibrate again");
+        assert!(!hand.calibrate(fn_alone));
+        assert!(hand.calibrate(calibrate), "a second press calibrates again");
+        assert!(!hand.calibrate(released));
+        assert!(!hand.calibrate(without_fn), "Z-Calibration needs FN");
+        assert!(!hand.pace(calibrate), "nor is it FAST/STEP");
     }
 
     #[test]
