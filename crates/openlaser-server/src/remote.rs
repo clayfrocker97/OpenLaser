@@ -9,11 +9,9 @@
 //! codes (a second key is a chord); byte 5 is a checksum that mixes key 1
 //! with the stamp the handset put in byte 1. Jog directions are
 //! the codes `MLaser`'s handler passes to its axis move:
-//! `0x11` X−, `0x13` X+, `0x12` Y−, `0x0F` Y+. FAST/STEP is `0x0B`, the
-//! modifier MLaser stores while it is down in either key slot; `0x06` is the
-//! same control on the reports this handset has also sent. Each press cycles
-//! slow continuous, fast continuous, and one step of the machine's step
-//! length. Other codes are recognized and logged.
+//! `0x11` X−, `0x13` X+, `0x12` Y−, `0x0F` Y+. FAST/STEP is `0x0D` while the
+//! button is held. Each press cycles slow continuous, fast continuous, and
+//! one step of the machine's step length. Other codes are recognized and logged.
 
 use crate::coordinator::Shared;
 use crate::machine::JogRequest;
@@ -81,9 +79,10 @@ impl Pace {
     }
 }
 
-/// FAST/STEP. MLaser sets its jog modifier from `0x0B` in either key slot.
-/// This handset has also reported `0x06` for a non-direction press.
-const FAST_STEP: [u8; 2] = [0x0B, 0x06];
+/// FAST/STEP. While this handset's button is held the report is key `0x0D`.
+/// MLaser also treats `0x0B` in either slot as its jog modifier, and `0x06`
+/// has appeared as a separate non-direction press.
+const FAST_STEP: [u8; 3] = [0x0D, 0x0B, 0x06];
 
 /// The jog currently owned by the handset, if a direction is held.
 #[derive(Default)]
@@ -582,7 +581,7 @@ mod tests {
         assert_eq!(decode(&[4, 16, 0x0F, 0, 0, 1]), Some(report([0x0F, 0])));
         assert_eq!(decode(&[4, 16, 0x11, 0, 0, 255]), Some(report([0x11, 0])));
         assert_eq!(decode(&[4, 16, 0, 0, 0, 16]), Some(report([0, 0])));
-        assert_eq!(decode(&[4, 16, 6, 0, 0, 26]), Some(report([6, 0])));
+        assert_eq!(decode(&[4, 16, 13, 0, 0, 3]), Some(report([0x0D, 0])));
         assert_eq!(jog_of(decode(&[4, 16, 0x13, 0, 0, 253]).unwrap(), Pace::Slow).unwrap().axis, 0);
     }
 
