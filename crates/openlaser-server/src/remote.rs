@@ -9,10 +9,11 @@
 //! codes (a second key is a chord); byte 5 is a checksum that mixes key 1
 //! with the stamp the handset put in byte 1. Jog directions are
 //! the codes `MLaser`'s handler passes to its axis move:
-//! `0x11` X−, `0x13` X+, `0x12` Y−, `0x0F` Y+. `0x06` is FAST/STEP: each
-//! press cycles slow continuous, fast continuous, and one step of the
-//! machine's step length. Other codes are recognized and logged; they are
-//! not acted on until each one is tied to a machine action.
+//! `0x11` X−, `0x13` X+, `0x12` Y−, `0x0F` Y+. FAST/STEP is `0x0B`, the
+//! modifier MLaser stores while it is down in either key slot; `0x06` is the
+//! same control on the reports this handset has also sent. Each press cycles
+//! slow continuous, fast continuous, and one step of the machine's step
+//! length. Other codes are recognized and logged.
 
 use crate::coordinator::Shared;
 use crate::machine::JogRequest;
@@ -80,8 +81,9 @@ impl Pace {
     }
 }
 
-/// FAST/STEP on this handset.
-const FAST_STEP: u8 = 0x06;
+/// FAST/STEP. MLaser sets its jog modifier from `0x0B` in either key slot.
+/// This handset has also reported `0x06` for a non-direction press.
+const FAST_STEP: [u8; 2] = [0x0B, 0x06];
 
 /// The jog currently owned by the handset, if a direction is held.
 #[derive(Default)]
@@ -112,7 +114,7 @@ impl Hand {
 
     /// A new FAST/STEP press, not a hold of the same press.
     fn pace(&mut self, report: Report) -> bool {
-        let down = report.keys.contains(&FAST_STEP);
+        let down = report.keys.iter().any(|key| FAST_STEP.contains(key));
         let pressed = down && !self.pace_down;
         self.pace_down = down;
         if pressed {
@@ -356,7 +358,9 @@ mod windows {
     }
 
     async fn apply(shared: &Shared, hand: &mut Hand, report: Report) {
-        let _ = hand.pace(report);
+        if hand.pace(report) {
+            tracing::info!(keys = ?report.keys, pace = ?hand.pace, "wireless remote pace");
+        }
         let step = step_length(shared).await;
         let wanted = super::jog_of(report, hand.pace);
         for effect in transition(hand, wanted, step) {
@@ -621,17 +625,21 @@ mod tests {
             Some(Jog { axis: 0, positive: true, diagonal: Some(true), pace: Pace::Slow })
         );
         assert_eq!(jog_of(report([0x11, 0x13]), Pace::Slow), None);
-        assert_eq!(jog_of(report([FAST_STEP, 0]), Pace::Fast), None);
+        assert_eq!(jog_of(report([FAST_STEP[0], 0]), Pace::Fast), None);
+        assert_eq!(
+            jog_of(report([0x13, FAST_STEP[0]]), Pace::Fast),
+            Some(moved(0, true, Pace::Fast))
+        );
     }
 
     #[test]
     fn fast_step_cycles_and_a_step_is_not_cancelled_on_release() {
         let mut hand = Hand::default();
-        assert!(hand.pace(report([FAST_STEP, 0])));
+        assert!(hand.pace(report([FAST_STEP[0], 0])));
         assert_eq!(hand.pace, Pace::Fast);
-        assert!(!hand.pace(report([FAST_STEP, 0])), "holding the button does not cycle again");
+        assert!(!hand.pace(report([FAST_STEP[0], 0])), "holding the button does not cycle again");
         assert!(!hand.pace(report([0, 0])));
-        assert!(hand.pace(report([FAST_STEP, 0])));
+        assert!(hand.pace(report([FAST_STEP[1], 0])));
         assert_eq!(hand.pace, Pace::Step);
         let pace = hand.pace;
         let started = transition(&mut hand, jog_of(report([0x13, 0]), pace), 1.);
@@ -639,7 +647,7 @@ mod tests {
         assert_eq!((request.step_mm, request.fast, lease.is_none()), (Some(1.), false, true));
         assert!(transition(&mut hand, None, 1.).is_empty(), "releasing a step does not stop it");
         assert!(!hand.pace(report([0, 0])));
-        assert!(hand.pace(report([FAST_STEP, 0])));
+        assert!(hand.pace(report([FAST_STEP[0], 0])));
         assert_eq!(hand.pace, Pace::Slow);
     }
 
