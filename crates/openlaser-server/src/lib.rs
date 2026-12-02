@@ -50,6 +50,7 @@ pub mod sheet_sizes;
 pub mod sheets;
 pub mod soft_settings;
 pub mod stock_store;
+pub mod table_jog;
 pub mod touch;
 pub mod ui;
 pub mod workspace;

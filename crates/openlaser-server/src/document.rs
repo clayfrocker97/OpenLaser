@@ -30,6 +30,8 @@ pub struct Document {
     pub soft: crate::soft_settings::SoftView,
     /// How long held controls must be held, the same on every screen.
     pub hold: crate::touch::HoldTimes,
+    /// How fast every screen and the wireless remote jog the W table.
+    pub table_speeds: crate::table_jog::TableSpeeds,
     /// Sheet sizes saved for the stock chooser.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
     /// The custom inputs, such as a door, that jogging, positioning, homing,
@@ -148,6 +150,7 @@ impl Serialize for Patch<'_> {
         map.serialize_entry("alarm_history", &d.alarm_history)?;
         map.serialize_entry("soft", &d.soft)?;
         map.serialize_entry("hold", &d.hold)?;
+        map.serialize_entry("table_speeds", &d.table_speeds)?;
         map.serialize_entry("sheet_sizes", &d.sheet_sizes)?;
         map.serialize_entry("motion_permits", &d.motion_permits)?;
         map.serialize_entry("gas", &d.gas)?;

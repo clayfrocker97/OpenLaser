@@ -107,6 +107,8 @@ pub struct Coordinator {
     pub soft: crate::soft_settings::SoftSettings,
     /// How long every screen's held controls must be held.
     pub hold: crate::touch::HoldTimes,
+    /// How fast every screen and the remote jog the table.
+    pub table_speeds: crate::table_jog::TableSpeeds,
     /// Sheet sizes saved for the stock chooser, the same on every screen.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
     /// The custom inputs jogging and homing may see past, on every screen.
@@ -278,6 +280,7 @@ impl Coordinator {
             postflight: None,
             soft,
             hold: crate::touch::HoldTimes::open(&config.data_dir),
+            table_speeds: crate::table_jog::TableSpeeds::open(&config.data_dir),
             sheet_sizes: crate::sheet_sizes::open(&config.data_dir),
             motion_permits,
             inventory: crate::inventory::open(&config.data_dir),
@@ -445,6 +448,7 @@ impl Coordinator {
             alarm_history: self.history.status(),
             soft: self.soft.view(),
             hold: self.hold,
+            table_speeds: self.table_speeds,
             sheet_sizes: self.sheet_sizes.clone(),
             motion_permits: self.motion_permits.clone(),
             gas: self.gas.view(self.revisions.draft, self.draft_view.as_deref()),

@@ -52,6 +52,7 @@ pub fn router(shared: Shared, ui_dir: std::path::PathBuf) -> Router {
         )
         .route("/api/preflight/action", post(preflight_action))
         .route("/api/touch", post(save_touch))
+        .route("/api/table-speeds", post(save_table_speeds))
         .route("/api/sheet-sizes", post(save_sheet_sizes))
         .route("/api/interlocks", post(save_interlocks))
         .route("/api/postflight", get(postflight_review))
@@ -1055,6 +1056,23 @@ struct TouchChange {
 
 async fn save_touch(State(shared): State<Shared>, Json(change): Json<TouchChange>) -> Reply {
     shared.lock().await.save_hold_times(change.hold, change.expected)?;
+    Ok(ok())
+}
+
+/// New table jog speeds for every screen and the remote, from the ones the
+/// caller last read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TableSpeedsChange {
+    speeds: crate::table_jog::TableSpeeds,
+    expected: crate::table_jog::TableSpeeds,
+}
+
+async fn save_table_speeds(
+    State(shared): State<Shared>,
+    Json(change): Json<TableSpeedsChange>,
+) -> Reply {
+    shared.lock().await.save_table_speeds(change.speeds, change.expected)?;
     Ok(ok())
 }
 

@@ -1029,3 +1029,33 @@ async fn hold_times_are_shared_checked_and_published() {
     assert_eq!(server.shared.lock().await.document().hold.move_ms, 1500);
     server.close().await;
 }
+
+/// Table jog speeds are one setting for every screen and the remote: saved
+/// only from the speeds the caller last read, within the table's limit, and
+/// published to all.
+#[tokio::test]
+async fn table_speeds_are_shared_checked_and_published() {
+    let server = Server::start().await;
+    let change = |speeds: [f64; 2], expected: [f64; 2]| {
+        serde_json::json!({
+            "speeds": { "slow_mm_s": speeds[0], "fast_mm_s": speeds[1] },
+            "expected": { "slow_mm_s": expected[0], "fast_mm_s": expected[1] },
+        })
+        .to_string()
+    };
+    let speeds = server.shared.lock().await.document().table_speeds;
+    assert_eq!([speeds.slow_mm_s, speeds.fast_mm_s], [20., 50.]);
+    let path = "/api/table-speeds";
+    let (status, response) =
+        server.request("POST", path, Some(&change([30., 60.], [20., 50.])), &[]).await;
+    assert_eq!(status, 200, "{response}");
+    let speeds = server.shared.lock().await.document().table_speeds;
+    assert_eq!([speeds.slow_mm_s, speeds.fast_mm_s], [30., 60.]);
+    let stale = change([40., 60.], [20., 50.]);
+    assert_eq!(server.request("POST", path, Some(&stale), &[]).await.0, 409);
+    for bad in [change([30., 101.], [30., 60.]), change([70., 60.], [30., 60.])] {
+        assert_eq!(server.request("POST", path, Some(&bad), &[]).await.0, 400);
+    }
+    assert_eq!(server.shared.lock().await.document().table_speeds.slow_mm_s, 30.);
+    server.close().await;
+}

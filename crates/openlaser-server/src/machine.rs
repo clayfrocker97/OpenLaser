@@ -249,7 +249,7 @@ async fn commit_import(
 }
 
 /// Fastest table jog, in millimetres per second, a request may ask for.
-const MAX_TABLE_SPEED_MM_S: f64 = 100.;
+pub const MAX_TABLE_SPEED_MM_S: f64 = 100.;
 /// Longest single XY jog step, in millimetres.
 const MAX_JOG_STEP_MM: f64 = 1000.;
 /// Shortest and longest gas test, in milliseconds.
