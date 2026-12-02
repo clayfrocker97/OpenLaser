@@ -152,9 +152,13 @@ mod tests {
     fn speeds_stay_in_range_and_in_order() {
         assert!(TableSpeeds::default().validate().is_ok());
         assert!(TableSpeeds { slow_mm_s: 1., fast_mm_s: MAX_TABLE_SPEED_MM_S }.validate().is_ok());
-        for (slow_mm_s, fast_mm_s) in [(0., 20.), (-1., 20.), (20., 100.5), (f64::NAN, 20.), (30., 20.)]
+        for (slow_mm_s, fast_mm_s) in
+            [(0., 20.), (-1., 20.), (20., 100.5), (f64::NAN, 20.), (30., 20.)]
         {
-            assert!(TableSpeeds { slow_mm_s, fast_mm_s }.validate().is_err(), "{slow_mm_s} {fast_mm_s}");
+            assert!(
+                TableSpeeds { slow_mm_s, fast_mm_s }.validate().is_err(),
+                "{slow_mm_s} {fast_mm_s}"
+            );
         }
         assert_eq!(TableSpeeds::default().speed(false), 20.);
         assert_eq!(TableSpeeds::default().speed(true), 50.);

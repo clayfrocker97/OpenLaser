@@ -17,6 +17,7 @@
 
 use crate::coordinator::Shared;
 use crate::machine::{JogRequest, OutputRequest, TableRequest};
+use crate::table_jog::TableSpeeds;
 use openlaser_controller::lease::Lease;
 use std::time::Duration;
 
@@ -101,10 +102,15 @@ const Z_DOWN: u8 = 0x0E;
 /// Axis numbers for the head and the table; 0 and 1 are X and Y.
 const HEAD: usize = 2;
 const TABLE: usize = 3;
-/// W speeds for the slow and fast paces, matching the run panel's default
-/// for slow.
-const TABLE_SLOW_MM_S: f64 = 5.;
-const TABLE_FAST_MM_S: f64 = 20.;
+
+/// The machine's saved settings a jog is built from.
+#[derive(Clone, Copy, Debug)]
+struct Settings {
+    /// One Step-pace move of X or Y, in millimetres.
+    step_mm: f64,
+    /// The W speeds every screen uses for the slow and fast paces.
+    table: TableSpeeds,
+}
 
 /// The jog currently owned by the handset, if a direction is held.
 #[derive(Default)]
@@ -155,7 +161,7 @@ impl Hand {
 /// Press and release edges. A continued hold produces nothing; the driver
 /// renews a continuous jog's lease on its own timer. A step is one move per
 /// press and is not cancelled when the button comes up.
-fn transition(hand: &mut Hand, wanted: Option<Jog>, step_mm: f64) -> Vec<Effect> {
+fn transition(hand: &mut Hand, wanted: Option<Jog>, settings: Settings) -> Vec<Effect> {
     match (hand.active, wanted) {
         (Some(current), Some(next)) if current == next => Vec::new(),
         (Some(current), Some(next)) => {
@@ -164,13 +170,13 @@ fn transition(hand: &mut Hand, wanted: Option<Jog>, step_mm: f64) -> Vec<Effect>
             hand.active = Some(next);
             let mut effects = Vec::new();
             effects.extend(end.map(Effect::End));
-            effects.push(Effect::Start(request(next, step_mm), hand.lease_for(next)));
+            effects.push(Effect::Start(request(next, settings), hand.lease_for(next)));
             effects
         }
         (None, Some(next)) => {
             hand.sequence += 1;
             hand.active = Some(next);
-            vec![Effect::Start(request(next, step_mm), hand.lease_for(next))]
+            vec![Effect::Start(request(next, settings), hand.lease_for(next))]
         }
         (Some(current), None) => {
             let end = current.held().then(|| hand.lease());
@@ -181,18 +187,18 @@ fn transition(hand: &mut Hand, wanted: Option<Jog>, step_mm: f64) -> Vec<Effect>
     }
 }
 
-fn request(jog: Jog, step_mm: f64) -> Motion {
+fn request(jog: Jog, settings: Settings) -> Motion {
     let fast = jog.pace == Pace::Fast;
     match jog.axis {
         HEAD => Motion::Head(OutputRequest::HeadJog { up: jog.positive, fast }),
         TABLE => Motion::Table(TableRequest {
             positive: jog.positive,
-            speed_mm_s: if fast { TABLE_FAST_MM_S } else { TABLE_SLOW_MM_S },
+            speed_mm_s: settings.table.speed(fast),
         }),
         axis => Motion::Xy(JogRequest {
             axis,
             positive: jog.positive,
-            step_mm: if jog.pace.held() { None } else { Some(step_mm) },
+            step_mm: if jog.pace.held() { None } else { Some(settings.step_mm) },
             fast,
             diagonal: jog.diagonal,
         }),
@@ -404,9 +410,12 @@ mod windows {
         if hand.pace(report) {
             tracing::info!(keys = ?report.keys, pace = ?hand.pace, "wireless remote pace");
         }
-        let step = step_length(shared).await;
+        let settings = super::Settings {
+            step_mm: step_length(shared).await,
+            table: shared.lock().await.table_speeds,
+        };
         let wanted = super::jog_of(report, hand.pace);
-        for effect in transition(hand, wanted, step) {
+        for effect in transition(hand, wanted, settings) {
             match effect {
                 super::Effect::Start(motion, lease) => {
                     if let Err(error) = begin(shared, motion, lease.clone()).await {
@@ -626,13 +635,18 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::{
-        FAST_STEP, HEAD, Hand, Jog, Motion, Pace, Report, TABLE, clock_report, decode, jog_of,
-        transition,
+        FAST_STEP, HEAD, Hand, Jog, Motion, Pace, Report, Settings, TABLE, clock_report, decode,
+        jog_of, transition,
     };
     use crate::machine::OutputRequest;
+    use crate::table_jog::TableSpeeds;
 
     fn report(keys: [u8; 2]) -> Report {
         Report { keys }
+    }
+
+    fn settings() -> Settings {
+        Settings { step_mm: 1., table: TableSpeeds { slow_mm_s: 12., fast_mm_s: 34. } }
     }
 
     fn packet(stamp: u8, keys: [u8; 2]) -> [u8; 6] {
@@ -706,12 +720,15 @@ mod tests {
         assert!(hand.pace(report([0, FAST_STEP[0]])));
         assert_eq!(hand.pace, Pace::Step);
         let pace = hand.pace;
-        let started = transition(&mut hand, jog_of(report([0x13, 0]), pace), 1.);
+        let started = transition(&mut hand, jog_of(report([0x13, 0]), pace), settings());
         let super::Effect::Start(Motion::Xy(request), lease) = &started[0] else {
             panic!("one step")
         };
         assert_eq!((request.step_mm, request.fast, lease.is_none()), (Some(1.), false, true));
-        assert!(transition(&mut hand, None, 1.).is_empty(), "releasing a step does not stop it");
+        assert!(
+            transition(&mut hand, None, settings()).is_empty(),
+            "releasing a step does not stop it"
+        );
         assert!(!hand.pace(report([0, 0])));
         assert!(hand.pace(report([FAST_STEP[0], 0])));
         assert_eq!(hand.pace, Pace::Slow);
@@ -721,10 +738,10 @@ mod tests {
     fn holding_renews_nothing_until_the_direction_changes() {
         let mut hand = Hand::default();
         let right = Some(moved(0, true, Pace::Slow));
-        let started = transition(&mut hand, right, 1.);
+        let started = transition(&mut hand, right, settings());
         assert!(matches!(started.as_slice(), [super::Effect::Start(_, Some(_))]));
-        assert!(transition(&mut hand, right, 1.).is_empty());
-        let ended = transition(&mut hand, None, 1.);
+        assert!(transition(&mut hand, right, settings()).is_empty());
+        let ended = transition(&mut hand, None, settings());
         assert!(matches!(ended.as_slice(), [super::Effect::End(_)]));
         assert!(hand.active.is_none());
     }
@@ -732,8 +749,8 @@ mod tests {
     #[test]
     fn changing_direction_releases_the_old_press_first() {
         let mut hand = Hand::default();
-        transition(&mut hand, Some(moved(0, true, Pace::Slow)), 1.);
-        let effects = transition(&mut hand, Some(moved(1, false, Pace::Fast)), 1.);
+        transition(&mut hand, Some(moved(0, true, Pace::Slow)), settings());
+        let effects = transition(&mut hand, Some(moved(1, false, Pace::Fast)), settings());
         assert!(matches!(effects.as_slice(), [super::Effect::End(_), super::Effect::Start(_, _)]));
         let super::Effect::End(released) = &effects[0] else { panic!("release first") };
         let super::Effect::Start(Motion::Xy(request), Some(started)) = &effects[1] else {
@@ -765,22 +782,35 @@ mod tests {
     #[test]
     fn the_head_and_table_are_held_even_in_step_pace() {
         let mut hand = Hand::default();
-        let started = transition(&mut hand, Some(moved(HEAD, true, Pace::Fast)), 1.);
+        let started = transition(&mut hand, Some(moved(HEAD, true, Pace::Fast)), settings());
         let [super::Effect::Start(Motion::Head(OutputRequest::HeadJog { up, fast }), Some(_))] =
             started.as_slice()
         else {
             panic!("a held head jog")
         };
         assert!(*up && *fast);
-        let swapped = transition(&mut hand, Some(moved(TABLE, false, Pace::Step)), 1.);
+        let swapped = transition(&mut hand, Some(moved(TABLE, false, Pace::Step)), settings());
         let [super::Effect::End(_), super::Effect::Start(Motion::Table(table), Some(_))] =
             swapped.as_slice()
         else {
             panic!("the head is released before the table starts")
         };
-        assert!(!table.positive && table.speed_mm_s > 0.);
-        let ended = transition(&mut hand, None, 1.);
+        assert!(!table.positive);
+        assert_eq!(table.speed_mm_s, 12., "Step pace moves the table at the saved slow speed");
+        let ended = transition(&mut hand, None, settings());
         assert!(matches!(ended.as_slice(), [super::Effect::End(_)]), "releasing stops the table");
+    }
+
+    #[test]
+    fn the_table_follows_the_saved_speeds() {
+        for (pace, speed) in [(Pace::Slow, 12.), (Pace::Fast, 34.)] {
+            let mut hand = Hand::default();
+            let started = transition(&mut hand, Some(moved(TABLE, true, pace)), settings());
+            let [super::Effect::Start(Motion::Table(table), Some(_))] = started.as_slice() else {
+                panic!("a held table jog")
+            };
+            assert_eq!(table.speed_mm_s, speed, "{pace:?}");
+        }
     }
 
     #[test]
