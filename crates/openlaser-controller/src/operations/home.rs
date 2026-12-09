@@ -104,7 +104,8 @@ impl Home {
             return Err("controller alarms are active".into());
         }
         if !snapshot.outputs_off(0) {
-            return Err("outputs are on".into());
+            snapshot.log_unexpected_outputs("home start", 0, 0);
+            return Err(format!("outputs are on ({})", snapshot.unexpected_outputs_summary(0, 0)));
         }
         admit_idle(snapshot)?;
         self.started = Some(now);
@@ -126,8 +127,22 @@ impl Home {
     }
 
     fn advance_head(&mut self, snapshot: &Snapshot) -> Result<Step, String> {
-        if !snapshot.positioning_alarms_clear() || !snapshot.outputs_off(0) {
-            return Err("an alarm or an output interrupted the head search".into());
+        if !snapshot.positioning_alarms_clear() {
+            tracing::warn!(
+                alarm_group_1 = format_args!("{:#010x}", snapshot.status.alarm_group_1()),
+                alarm_group_2 = format_args!("{:#010x}", snapshot.status.alarm_group_2()),
+                head_alarms = format_args!("{:#010x}", snapshot.head.alarm_word()),
+                head_referenced = snapshot.head.referenced(),
+                "controller alarm interrupted head search"
+            );
+            return Err("an alarm interrupted the head search".into());
+        }
+        if !snapshot.outputs_off(0) {
+            snapshot.log_unexpected_outputs("home head search", 0, 0);
+            return Err(format!(
+                "an unexpected output interrupted the head search ({})",
+                snapshot.unexpected_outputs_summary(0, 0)
+            ));
         }
         if !snapshot.head.home_done() {
             return Ok(Step::Wait);
@@ -156,17 +171,32 @@ impl Home {
         }
     }
     fn check_xy_outputs(&self, snapshot: &Snapshot) -> Result<(), String> {
-        let (mut standard, mut extended) =
-            (snapshot.status.outputs(), snapshot.status.extended_outputs());
+        if !snapshot.positioning_alarms_clear() {
+            tracing::warn!(
+                alarm_group_1 = format_args!("{:#010x}", snapshot.status.alarm_group_1()),
+                alarm_group_2 = format_args!("{:#010x}", snapshot.status.alarm_group_2()),
+                head_alarms = format_args!("{:#010x}", snapshot.head.alarm_word()),
+                head_referenced = snapshot.head.referenced(),
+                "controller alarm interrupted XY search"
+            );
+            return Err("an alarm interrupted the XY search".into());
+        }
+        let (mut allowed_standard, mut allowed_extended) = (0u16, 0u32);
         if self.signalled && self.ports.manual_signal_port != 0 {
             let port = OutputPort::new(self.ports.manual_signal_port).map_err(|e| e.to_string())?;
             match port.bank {
-                OutputBank::Standard => standard &= !port.mask,
-                OutputBank::Extended => extended &= !u32::from(port.mask),
+                OutputBank::Standard => allowed_standard |= port.mask,
+                OutputBank::Extended => allowed_extended |= u32::from(port.mask),
             }
         }
-        if !snapshot.positioning_alarms_clear() || standard != 0 || extended != 0 {
-            return Err("an alarm or an output interrupted the XY search".into());
+        if snapshot.status.outputs() & !allowed_standard != 0
+            || snapshot.status.extended_outputs() & !allowed_extended != 0
+        {
+            snapshot.log_unexpected_outputs("home XY search", allowed_standard, allowed_extended);
+            return Err(format!(
+                "an unexpected output interrupted the XY search ({})",
+                snapshot.unexpected_outputs_summary(allowed_standard, allowed_extended)
+            ));
         }
         Ok(())
     }
@@ -267,6 +297,13 @@ mod tests {
         let mut late = Home::new(&bindings(), false);
         late.step(&snapshot_with(&[], &[], &[(2, 0x8000_0000)]), None, now).unwrap();
         assert!(late.step(&done, None, now + Duration::from_secs(121)).is_err());
+        let mut interrupted = Home::new(&bindings(), true);
+        interrupted.step(&snapshot_with(&[], &[], &[(2, 0x8000_0000)]), None, now).unwrap();
+        let err = interrupted
+            .step(&snapshot_with(&[(5, 1 << 5)], &[], &[(2, 0x8000_0000)]), None, now)
+            .unwrap_err();
+        assert!(err.contains("an unexpected output interrupted the head search"));
+        assert!(err.contains("port 6"));
     }
 
     #[test]

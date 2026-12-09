@@ -11,7 +11,7 @@
     reason = "tests drive a known plant"
 )]
 
-use openlaser_controller::alarms::Rule;
+use openlaser_controller::alarms::{MotionPermit, Rule};
 use openlaser_controller::bindings::{Bindings, HomeOutputs};
 use openlaser_controller::operations::motion::Request;
 use openlaser_controller::operations::outputs::Plan;
@@ -70,6 +70,7 @@ async fn a_released_owned_press_cannot_start_or_affect_a_later_press() {
         off: vec![requests::digital_output(3, false).unwrap()],
         lease: Duration::from_millis(300),
         duration: None,
+        door_permitted: false,
     };
     machine.release_owned(Some(press(1))).await.unwrap();
     assert!(
@@ -198,6 +199,7 @@ fn program(machine: &Machine, steps: usize, expected_seconds: f64) -> Program {
         mode: LaserMode::Fiber,
         co2_pwm_type: 0,
         expected_seconds,
+        laser_off: false,
     }
 }
 
@@ -276,6 +278,7 @@ async fn setup_motion_works_with_process_alarms_but_jobs_and_laser_outputs_do_no
             off: vec![requests::head_cancel()],
             lease: Duration::from_millis(300),
             duration: Some(Duration::from_millis(150)),
+            door_permitted: false,
         })
         .await
         .unwrap();
@@ -298,6 +301,7 @@ async fn setup_motion_works_with_process_alarms_but_jobs_and_laser_outputs_do_no
                 off: vec![requests::digital_output(3, false).unwrap()],
                 lease: Duration::from_millis(300),
                 duration: Some(Duration::from_millis(100)),
+                door_permitted: false,
             })
             .await
             .is_err()
@@ -748,6 +752,60 @@ async fn a_door_input_blocks_and_recovers() {
     machine.home(false).await.expect("home once the door closes");
 }
 
+/// A door the operator permitted for manual motion lets the machine home,
+/// jog, calibrate and trace a laser-off program while it is open, and still
+/// refuses a cut. Opening it pauses a running cut; withdrawing the permit
+/// blocks motion again.
+#[tokio::test]
+async fn a_permitted_door_allows_homing_and_jogging_but_not_a_job() {
+    let (_simulator, control, machine) = connected().await;
+    let door = MotionPermit { id: 1000, input: 4, label: "Door alarm".into() };
+    machine.permit_motion(vec![door]).await.expect("permit");
+    control.input(4, Some(false));
+    until(&machine, |state| state.blocked.is_some()).await;
+    let state = machine.state();
+    assert_eq!(state.motion_blocked, None);
+    assert_eq!(state.setup_blocked, None);
+    machine.read_parameters().await.expect("parameters with the door open");
+    machine.home(false).await.expect("home with the door open");
+    machine.travel(step([1_000, 0], false)).await.expect("jog with the door open");
+    control.calibration_quality(Quality::Good);
+    assert_eq!(machine.calibrate().await, Ok(Quality::Good));
+    assert_eq!(machine.state().laser_off_blocked, None);
+    let mut traced = program(&machine, 20, 0.1);
+    traced.laser_off = true;
+    machine.run(traced).await.expect("a frame or dry run with the door open");
+    control.clear_writes();
+    assert_eq!(
+        machine.run(program(&machine, 100, 1.)).await,
+        Err(Error::Refused("alarms are active: Door alarm".into()))
+    );
+    assert_eq!(control.view().outputs, 0);
+
+    control.input(4, None);
+    until(&machine, |state| state.blocked.is_none()).await;
+    let run = tokio::spawn({
+        let machine = machine.clone();
+        async move { machine.run(program(&machine, 20_000, 5.)).await }
+    });
+    until(&machine, |state| {
+        state.program.as_ref().is_some_and(|p| p.state == ProgramState::Running)
+    })
+    .await;
+    control.input(4, Some(false));
+    assert_eq!(run.await.expect("task"), Ok(Ending::Held));
+    machine.stop().await.expect("stop");
+
+    machine.permit_motion(Vec::new()).await.expect("withdraw");
+    assert_eq!(machine.state().motion_blocked.as_deref(), Some("Door alarm"));
+    assert!(machine.travel(step([1_000, 0], false)).await.is_err());
+    assert_eq!(
+        machine.home(false).await,
+        Err(Error::Refused("alarms are active: Door alarm".into()))
+    );
+    machine.shutdown().await.unwrap();
+}
+
 /// The mode switch sends its cleanup, the head mode, and the limits, then
 /// keeps the physical XY reference but asks for the parameters again; the
 /// head-only search relieves the head reference alarm without touching XY.
@@ -865,6 +923,7 @@ async fn z_recovery_works_before_home_without_resetting_or_enabling_other_motion
         off: vec![requests::head_cancel()],
         lease: Duration::from_millis(300),
         duration: None,
+        door_permitted: false,
     };
     assert!(machine.outputs(plan(true)).await.is_err());
     assert!(control.writes().is_empty());
@@ -898,6 +957,7 @@ async fn stopping_or_faulting_during_startup_head_clearance_never_starts_the_fif
             off: vec![requests::head_cancel()],
             lease: Duration::from_secs(2),
             duration: Some(Duration::from_millis(400)),
+            door_permitted: false,
         })
         .await
         .unwrap();
@@ -949,6 +1009,7 @@ async fn manual_outputs_hold_until_released() {
         ],
         lease: Duration::from_secs(2),
         duration: None,
+        door_permitted: false,
     };
     let held = tokio::spawn({
         let machine = machine.clone();
@@ -1054,6 +1115,7 @@ async fn held_output_lease_expires_between_slow_feedback_reads() {
         off: vec![requests::digital_output(3, false).unwrap()],
         lease: Duration::from_millis(350),
         duration: None,
+        door_permitted: false,
     };
     let held = tokio::spawn({
         let machine = machine.clone();
@@ -1249,6 +1311,7 @@ async fn a_head_jogged_onto_the_plate_rises_to_the_safe_height() {
         off: vec![requests::head_cancel()],
         lease: Duration::from_secs(5),
         duration: None,
+        door_permitted: false,
     };
     let jog = tokio::spawn({
         let machine = machine.clone();
@@ -1265,6 +1328,7 @@ async fn a_head_jogged_onto_the_plate_rises_to_the_safe_height() {
         off: vec![requests::head_cancel()],
         lease: Duration::from_secs(5),
         duration: None,
+        door_permitted: false,
     };
     machine.outputs(up).await.expect("up is away from the plate");
     machine.shutdown().await.unwrap();

@@ -30,6 +30,7 @@ mod envelope;
 mod font_store;
 pub mod gas;
 mod imports;
+pub mod interlocks;
 pub mod inventory;
 pub mod job_parts;
 mod lan;
@@ -42,12 +43,14 @@ pub mod placement;
 pub mod postflight;
 pub mod preflight;
 pub mod recipes;
+mod remote;
 pub mod resume;
 pub mod setup;
 pub mod sheet_sizes;
 pub mod sheets;
 pub mod soft_settings;
 pub mod stock_store;
+pub mod table_jog;
 pub mod touch;
 pub mod ui;
 pub mod workspace;
@@ -125,6 +128,7 @@ pub async fn serve_until_ready(
         discovery.status.clone(),
     );
     ready(address);
+    remote::start(shared.clone());
     tracing::info!(%listen, ui = %ui_dir.display(), "serving");
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let serving = async {

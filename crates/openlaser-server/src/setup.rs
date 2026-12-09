@@ -6,6 +6,7 @@ use crate::document::Gate;
 use crate::{Error, Result};
 use openlaser_controller::State;
 use openlaser_controller::session::Quality;
+use openlaser_core::LaserMode;
 use serde::Serialize;
 
 /// How far the W table may sit from where it was during calibration before
@@ -72,6 +73,10 @@ fn material(c: &Coordinator) -> Option<(String, u64)> {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct CalibrationView {
+    /// Start waits for a current calibration: the machine has a
+    /// height-sensing head and the job cuts with it. A CO2 job that runs
+    /// with the head parked needs none.
+    pub required: bool,
     /// The quality of a completed calibration on this connection.
     pub quality: Option<Quality>,
     /// That calibration still applies to the current material, W table
@@ -117,17 +122,37 @@ impl Coordinator {
             }
             .to_owned()
         });
-        CalibrationView { quality, current, stale: reason_text }
+        CalibrationView {
+            required: self.calibration_required(),
+            quality,
+            current,
+            stale: reason_text,
+        }
+    }
+
+    /// The machine has a height-sensing head and the job cuts with it. A CO2
+    /// job, or the CO2 mode before a recipe is chosen, needs none when CO2
+    /// runs without the head: the operator's manual-focus setup, or a backup
+    /// that disables Z for CO2. A CO2 process that still follows the sheet
+    /// needs the calibration as a fiber one does, and so does a laser whose
+    /// capabilities are unknown.
+    fn calibration_required(&self) -> bool {
+        let laser = self.draft.as_ref().and_then(|d| d.current.recipe.as_ref()).map(|r| r.laser);
+        let parked = laser.or(self.mode) == Some(LaserMode::Co2)
+            && self
+                .files
+                .capabilities
+                .iter()
+                .any(|c| c.laser == LaserMode::Co2 && !c.height_control);
+        self.bound.as_ref().is_some_and(|b| b.head_enabled) && !parked
     }
 
     /// Start needs the head calibrated for this material at this W table
-    /// position, when the machine has a height-sensing head. Framing does not.
+    /// position, when the machine has a height-sensing head and the job cuts
+    /// with it. Framing does not.
     pub(crate) fn calibration_gate(&self, state: &State) -> Gate {
-        if !self.bound.as_ref().is_some_and(|b| b.head_enabled) {
-            return Gate::open();
-        }
         let view = self.calibration_view(state);
-        if view.current {
+        if !view.required || view.current {
             return Gate::open();
         }
         Gate::closed(match (view.quality, view.stale.as_deref()) {

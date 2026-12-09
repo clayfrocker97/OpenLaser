@@ -4,7 +4,8 @@
   import { server } from '../stores/server.svelte';
   import { ui, type FeatureId } from '../stores/ui.svelte';
   import { preflightLabel, saveJob, saveLabel } from '../lib/save-job';
-  import { laserLabel, recipeLabel, size } from '../lib/format';
+  import { laserLabel, size } from '../lib/format';
+  import { profileTitle } from '../lib/profile';
   import { plain } from '../lib/plain';
   import { TOOLS, isOn, stateOf } from '../lib/features';
   import Preview from './Preview.svelte';
@@ -34,11 +35,11 @@
   let texting = $state(false);
   const blocked = $derived(!access.canControl || busy || !!doc.machine.operation || !server.link);
   const recipes = $derived(doc.library.recipes
-    .filter(r => recipeLabel(r).toLocaleLowerCase().includes(search.toLocaleLowerCase()))
+    .filter(r => profileTitle(r).toLocaleLowerCase().includes(search.toLocaleLowerCase()))
     .sort((a,b) => Number(b.laser === doc.mode) - Number(a.laser === doc.mode)
       || Number(b.favourite) - Number(a.favourite)
       || a.name.localeCompare(b.name)));
-  const materialName = $derived(draft?.recipe ? recipeLabel(draft.recipe) : 'Choose a material');
+  const materialName = $derived(draft?.recipe ? profileTitle(draft.recipe) : 'Choose a material');
   const partsHint = $derived(
     draft?.parts.length === 1 ? '1 part · Add more to cut them together' : `${draft?.parts.length} parts side by side · Add more`,
   );
@@ -125,7 +126,7 @@
     <input type="search" aria-label="Search materials" placeholder="Search materials" bind:value={search} />
     {#each recipes as recipe}
       <button disabled={busy} onclick={() => pickRecipe(recipe.id)}>
-        <strong>{recipeLabel(recipe)}</strong>
+        <strong>{profileTitle(recipe)}</strong>
         <small>{laserLabel(recipe.laser)}</small>
         <MaterialSummary source={recipe} variant="line" />
       </button>

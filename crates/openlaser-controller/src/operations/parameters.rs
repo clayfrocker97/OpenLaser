@@ -169,7 +169,11 @@ fn require_still(snapshot: &Snapshot, blocked: Option<&str>, allowed: u16) -> Re
         return Err("controller alarms are active".into());
     }
     if !snapshot.outputs_off(allowed) {
-        return Err("outputs are on".into());
+        snapshot.log_unexpected_outputs("parameters admission", allowed, 0);
+        return Err(format!(
+            "outputs are on ({})",
+            snapshot.unexpected_outputs_summary(allowed, 0)
+        ));
     }
     if snapshot.status.fifo_free() != snapshot.capacity {
         return Err("the FIFO is not empty".into());

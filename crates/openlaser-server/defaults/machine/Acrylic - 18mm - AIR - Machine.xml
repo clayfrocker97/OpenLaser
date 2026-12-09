@@ -1,0 +1,5 @@
+<ParameterRoot>
+<PCO2LayerParam11>
+<GP PowerCurveSmoothType="0" FreqCurveSmoothType="0" PowerAdjustWithSpeed="0" FreqAdjustWithSpeed="0" CutSpeed="3.3333333333333335" AdvFixHeightCutPos="0" LaserOnDelay="0" CutDuty="100" CutGasType="3" CutAirPressure="5" ShortDistGasKeepOn="0" NoCloseGasInManu="0" SlowStart="0" SlowStartLength="1" SlowStartSpeed="10" PWMCurveNodes="0,100,100,100" FreqCurveNodes="0,100,100,100" LayerFileName="亚克力8mm" Note="" RecentFile=""/>
+</PCO2LayerParam11>
+</ParameterRoot>

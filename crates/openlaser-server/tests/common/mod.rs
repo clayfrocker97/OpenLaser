@@ -99,7 +99,7 @@ pub async fn calibrate(shared: &Shared) {
     let needed = {
         let c = shared.lock().await;
         let doc = c.document();
-        doc.bindings.as_ref().is_some_and(|b| b.head_enabled) && !doc.calibration.current
+        doc.calibration.required && !doc.calibration.current
     };
     if !needed {
         return;

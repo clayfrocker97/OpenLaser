@@ -72,7 +72,11 @@ pub(crate) fn admit(
 ) -> Result<(), String> {
     admit_alarms(snapshot.alarms_clear(), blocked)?;
     if !snapshot.outputs_off(allowed) {
-        return Err("outputs are on".into());
+        snapshot.log_unexpected_outputs("operation admission", allowed, 0);
+        return Err(format!(
+            "outputs are on ({})",
+            snapshot.unexpected_outputs_summary(allowed, 0)
+        ));
     }
     Ok(())
 }
@@ -92,7 +96,8 @@ pub(crate) fn admit_alarms(clear: bool, blocked: Option<&str>) -> Result<(), Str
 pub(crate) fn admit_positioning(snapshot: &Snapshot, blocked: Option<&str>) -> Result<(), String> {
     admit_alarms(snapshot.positioning_alarms_clear(), blocked)?;
     if !snapshot.outputs_off(0) {
-        return Err("outputs are on".into());
+        snapshot.log_unexpected_outputs("positioning admission", 0, 0);
+        return Err(format!("outputs are on ({})", snapshot.unexpected_outputs_summary(0, 0)));
     }
     admit_idle(snapshot)
 }

@@ -4,7 +4,7 @@ import { nextStep } from './next-step';
 
 type State = { program?: string; recovery?: string; resumable?: boolean; connected?: boolean; age?: number; homed?: boolean; head?: boolean;
   headHomed?: boolean; calibrated?: boolean; quality?: string | null; stale?: string | null; draft?: boolean; captured?: boolean;
-  mode?: 'head' | 'fixed' };
+  mode?: 'head' | 'fixed'; co2?: boolean };
 
 // Only the fields nextStep reads; the rest of the document is irrelevant here.
 function doc(s: State = {}): Document {
@@ -19,7 +19,7 @@ function doc(s: State = {}): Document {
     bindings: { head_enabled: s.head ?? true },
     can_resume: s.resumable ?? false,
     recovery: s.recovery ? { state: s.recovery } : null,
-    calibration: { current: s.calibrated ?? true, quality: s.quality ?? null, stale: s.stale ?? null },
+    calibration: { required: (s.head ?? true) && !s.co2, current: s.calibrated ?? true, quality: s.quality ?? null, stale: s.stale ?? null },
     draft: s.draft === false ? null : { placement: { mode: s.mode ?? 'head', captured: s.captured ?? true, correction_pending: false, saved: false } },
   } as unknown as Document;
 }
@@ -57,5 +57,10 @@ describe('nextStep', () => {
   it('skips the head steps without a head controller, and the origin without a job', () => {
     expect(nextStep(doc({ head: false, headHomed: false, calibrated: false, captured: false }))).toBe('Next: set origin');
     expect(nextStep(doc({ draft: false }))).toBeNull();
+  });
+
+  it('skips calibrate Z for a CO2 job, which parks the fiber head', () => {
+    expect(nextStep(doc({ co2: true, calibrated: false, captured: false }))).toBe('Next: set origin');
+    expect(nextStep(doc({ co2: true, calibrated: false }))).toBeNull();
   });
 });

@@ -40,6 +40,10 @@ pub struct Plan {
     pub lease: Duration,
     /// A timed test ends this long after its setup sequence finishes.
     pub duration: Option<Duration>,
+    /// Only a gas valve the operator may run with a permitted door open:
+    /// no laser, shutter or pointer. Like head calibration, that door does
+    /// not block it, nor do cooling water or the laser source.
+    pub door_permitted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +122,12 @@ impl Outputs {
         .then_some(travel.cast_signed() < 0)
     }
 
+    /// Whether this is a door-permitted gas valve alone. Only the server
+    /// sets this, and only for a plan its bindings built from such a valve.
+    pub(crate) const fn door_permitted(&self) -> bool {
+        self.plan.door_permitted
+    }
+
     /// Renews the lease.
     pub fn heartbeat(&mut self, now: Instant) {
         if self.plan.duration.is_none() {
@@ -172,7 +182,12 @@ impl Outputs {
     ) -> Result<(), String> {
         if self.phase == Phase::Admitting {
             if let Some(up) = self.head_jog() {
-                admit_head_jog(snapshot, blocked, up)?;
+                if let Err(error) = admit_head_jog(snapshot, blocked, up) {
+                    if !snapshot.outputs_off(0) {
+                        snapshot.log_unexpected_outputs("head jog start", 0, 0);
+                    }
+                    return Err(error);
+                }
                 if snapshot.head_limit_alarms() != 0 {
                     // Bound the actual wire command at fresh admission, so a
                     // stale UI or a Fast press cannot enlarge recovery travel.
@@ -204,7 +219,11 @@ impl Outputs {
             return Err("an alarm interrupted the output".into());
         }
         if !self.outputs_expected(snapshot) {
-            return Err("an unexpected output is on".into());
+            snapshot.log_unexpected_outputs("outputs", self.allowed.0, self.allowed.1);
+            return Err(format!(
+                "an unexpected output is on ({})",
+                snapshot.unexpected_outputs_summary(self.allowed.0, self.allowed.1)
+            ));
         }
         if self.head_jog().is_some()
             && (snapshot.status.fifo_activity() != 0
@@ -313,7 +332,7 @@ pub(crate) fn admit_head_jog(
 ) -> Result<(), String> {
     admit_alarms(snapshot.head_jog_alarms_clear(up), blocked)?;
     if !snapshot.outputs_off(0) {
-        return Err("outputs are on".into());
+        return Err(format!("outputs are on ({})", snapshot.unexpected_outputs_summary(0, 0)));
     }
     admit_idle(snapshot)?;
     if !snapshot.stationary() || snapshot.status.fifo_activity() != 0 {
@@ -340,6 +359,7 @@ mod tests {
             off: vec![requests::head_cancel()],
             lease: Duration::from_millis(300),
             duration: None,
+            door_permitted: false,
         }
     }
 
@@ -458,6 +478,7 @@ mod tests {
             ],
             lease: Duration::from_secs(2),
             duration: None,
+            door_permitted: false,
         }
     }
 

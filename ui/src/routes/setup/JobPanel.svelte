@@ -9,7 +9,8 @@
   import { api } from '../../api/client';
   import { server } from '../../stores/server.svelte';
   import { ui } from '../../stores/ui.svelte';
-  import { explain, laserLabel, plural, recipeLabel, seconds } from '../../lib/format';
+  import { explain, laserLabel, plural, seconds } from '../../lib/format';
+  import { profileLabel, profileTitle } from '../../lib/profile';
   import { preflightLabel, saveJob, saveLabel } from '../../lib/save-job';
   import { swatchColor } from '../../lib/drawing-layers';
   import type { DraftLayer } from '../../api';
@@ -43,7 +44,7 @@
     const mode = layer.mode === 'mark' ? 'Mark' : 'Cut';
     if (!layer.output) return `${mode} · Off`;
     if (!layer.chosen) return `${mode} · Choose a recipe`;
-    return `${mode} · ${layer.recipe ? recipeLabel(layer.recipe) : 'Material'}`;
+    return `${mode} · ${layer.recipe ? profileTitle(layer.recipe) : 'Material'}`;
   }
 
   // Dragging reorders a local list; the order is sent once, on release.
@@ -113,7 +114,7 @@
       {#if art}<img class="swatch" src={art} alt="">{:else}<span class="swatch" style="background:var(--panel-2)"></span>{/if}
       <span class="mat-text">
         <strong>{recipe.name}</strong>
-        <small>{quantity(recipe.thickness_mm, 'mm')} · {recipe.gas} · {laserLabel(recipe.laser)}</small>
+        <small>{quantity(recipe.thickness_mm, 'mm')} · {profileLabel(recipe)} · {laserLabel(recipe.laser)}</small>
       </span>
     {:else}
       <span class="swatch" style="background:var(--warn-soft)"></span>

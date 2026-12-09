@@ -1,0 +1,2 @@
+# Vendor recipe files are bundled byte-for-byte; their hashes identify them.
+crates/openlaser-server/defaults/machine/*.xml -text

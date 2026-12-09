@@ -34,6 +34,9 @@
   onMount(() => held.mount());
   $effect(() => { if (!server.link || !access.canControl) held.cancel(); });
   let gasPressure = $state(5);
+  // Low Air, High Air, High O₂ and High N₂ may be held with a permitted door
+  // open (the server's `door_permitted`); the others follow the outputs gate.
+  const doorGas = (selector: number): boolean => selector === 0 || selector >= 3;
   const portLabel = (port: number | null | undefined): string => (port ? `Output ${port}` : 'Unassigned');
   function hold(event: PointerEvent, output: OutputRequest): void {
     held.press(event, (lease) => api.machine('outputs', { output, lease }));
@@ -88,7 +91,7 @@
         {#if bindings?.outputs.gas[selector]}
           <div class="setting">
             <div class="lbl">{name}<small>valve{selector < 3 ? ' and proportional pressure' : ''}</small></div>
-            <button class="btn btn-warn deadman" disabled={!readiness.outputs.ok} onpointerdown={(event) => hold(event, { kind: 'gas', selector, pressure: gasPressure })}>
+            <button class="btn btn-warn deadman" disabled={!(doorGas(selector) ? readiness.door_gas : readiness.outputs).ok} onpointerdown={(event) => hold(event, { kind: 'gas', selector, pressure: gasPressure })}>
               Hold
             </button>
           </div>

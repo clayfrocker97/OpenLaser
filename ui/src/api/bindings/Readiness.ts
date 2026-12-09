@@ -51,6 +51,11 @@ position: Gate,
  */
 outputs: Gate,
 /**
+ * Hold Low Air, High Air, High O₂ or High N₂, which a permitted open
+ * door does not block.
+ */
+door_gas: Gate,
+/**
  * Set the job origin where the head is.
  */
 set_origin: Gate,
