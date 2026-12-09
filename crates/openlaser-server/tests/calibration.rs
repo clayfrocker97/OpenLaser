@@ -156,3 +156,39 @@ async fn a_co2_job_starts_without_calibrating_z() {
     assert_eq!(run_reason(&shared).await.as_deref(), Some("calibrate Z first"));
     openlaser_server::shutdown(&shared).await.unwrap();
 }
+
+/// Without the manual-focus setup a CO2 job follows the sheet with the
+/// height-sensing head, so Start waits for Z as a fiber job does.
+#[tokio::test]
+async fn a_co2_job_that_uses_the_head_still_waits_for_z() {
+    let simulator = openlaser_controller::Simulator::start().await.unwrap();
+    let mut config = common::config("calibration-co2-head", simulator.config());
+    config.co2_manual_focus = false;
+    let shared = openlaser_server::Coordinator::start(config).unwrap();
+    common::seed(&shared, &simulator).await;
+    setup(&shared).await;
+    let co2 = shared
+        .lock()
+        .await
+        .add_recipe(&NewRecipe {
+            name: "Plywood".into(),
+            laser: LaserMode::Co2,
+            thickness_mm: 3.,
+            values: Values::Bank(1),
+            gas: None,
+        })
+        .unwrap()
+        .id;
+    connect::connect(&shared).await.unwrap();
+    machine::home(&shared).await.unwrap();
+    until(&shared, 10, |d| d.machine.session.homed && d.machine.operation.is_none()).await;
+    shared.lock().await.set_recipe(&co2).unwrap();
+    let document = shared.lock().await.document();
+    assert!(
+        document.files.capabilities.iter().any(|c| c.laser == LaserMode::Co2 && c.height_control),
+        "the fixture's CO2 process uses the head"
+    );
+    assert!(document.calibration.required);
+    assert!(!document.readiness.run.ok);
+    openlaser_server::shutdown(&shared).await.unwrap();
+}

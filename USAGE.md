@@ -247,7 +247,9 @@ screen and the wireless remote.
 
 The XHC USB receiver that MLaser used (vendor `10CE`, product `EBA0`) jogs X and
 Y while its direction buttons are held. The move stops when the button is
-released. Jogging starts slow. Each press of FAST/STEP switches to fast, then to
+released, and also if the handset stops reporting for a second (out of range
+or a flat battery). After STOP, a refused move, or pressing or releasing FN
+while Z+, Z− or Blow Air is held, let every button go before the next move. Jogging starts slow. Each press of FAST/STEP switches to fast, then to
 one step of the machine's step length (`ECStepLength`, 1 mm on this machine),
 then back to slow. The Run panel names the mode. Z+ and Z− move the head up and
 down while held, fast in the fast mode and slow otherwise. Hold FN with Z+ or Z−
@@ -269,10 +271,10 @@ GoTo Origin moves to the job origin, the same as the Run panel's **Go origin**,
 once each time it is pressed: fast in the fast mode, slow otherwise. STOP ends
 the move. FN with GoTo Origin does nothing. Blow Air holds a gas valve open
 while it is held and closes it on release or STOP, like **Hold** under Machine
-tests → Manual outputs. With a job compiled it blows that job's cut gas at its
-pressure, as the job would cut in the current laser mode (CO₂ always uses High
-Air). With no job it opens High Air, or Low Air at 5 bar on a machine without
-High Air. FN with Blow Air does nothing. A
+tests → Manual outputs. With a job compiled to cut it blows that job's cut gas
+at its pressure, as the job would cut in the current laser mode (CO₂ always
+uses High Air). With no job, or with only a dry run compiled, it opens High
+Air, or Low Air at 5 bar on a machine without High Air. FN with Blow Air does nothing. A
 refusal is written to the log, the same way a refused jog is. Quit MLaser
 first: only one program can open the receiver. Other buttons on the handset
 are recognized and recorded in the log; they do not start a job.

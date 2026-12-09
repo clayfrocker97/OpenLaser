@@ -74,8 +74,8 @@ fn material(c: &Coordinator) -> Option<(String, u64)> {
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct CalibrationView {
     /// Start waits for a current calibration: the machine has a
-    /// height-sensing head and the job cuts with it. A CO2 job parks the
-    /// fiber head, so it needs none.
+    /// height-sensing head and the job cuts with it. A CO2 job that runs
+    /// with the head parked needs none.
     pub required: bool,
     /// The quality of a completed calibration on this connection.
     pub quality: Option<Quality>,
@@ -131,16 +131,25 @@ impl Coordinator {
     }
 
     /// The machine has a height-sensing head and the job cuts with it. A CO2
-    /// job, or the CO2 mode before a recipe is chosen, parks the fiber head.
+    /// job, or the CO2 mode before a recipe is chosen, needs none when CO2
+    /// runs without the head: the operator's manual-focus setup, or a backup
+    /// that disables Z for CO2. A CO2 process that still follows the sheet
+    /// needs the calibration as a fiber one does, and so does a laser whose
+    /// capabilities are unknown.
     fn calibration_required(&self) -> bool {
         let laser = self.draft.as_ref().and_then(|d| d.current.recipe.as_ref()).map(|r| r.laser);
-        self.bound.as_ref().is_some_and(|b| b.head_enabled)
-            && laser.or(self.mode) != Some(LaserMode::Co2)
+        let parked = laser.or(self.mode) == Some(LaserMode::Co2)
+            && self
+                .files
+                .capabilities
+                .iter()
+                .any(|c| c.laser == LaserMode::Co2 && !c.height_control);
+        self.bound.as_ref().is_some_and(|b| b.head_enabled) && !parked
     }
 
     /// Start needs the head calibrated for this material at this W table
     /// position, when the machine has a height-sensing head and the job cuts
-    /// with the fiber laser. Framing does not.
+    /// with it. Framing does not.
     pub(crate) fn calibration_gate(&self, state: &State) -> Gate {
         let view = self.calibration_view(state);
         if !view.required || view.current {

@@ -26,6 +26,11 @@
 //! High Air without a job. FN+Blow Air is not assigned. Other codes are recognized
 //! and logged.
 
+#![cfg_attr(
+    not(windows),
+    allow(dead_code, reason = "only the Windows build opens the receiver; tests cover the rest")
+)]
+
 use crate::coordinator::Shared;
 use crate::machine::{JogRequest, OutputRequest, TableRequest};
 use crate::table_jog::TableSpeeds;
@@ -39,6 +44,10 @@ const PRODUCT: u16 = 0xEBA0;
 /// How often a held jog renews its lease. The controller drops the move
 /// after 350 ms without one.
 const HEARTBEAT: Duration = Duration::from_millis(100);
+/// How long a held move outlives the handset's last report. The handset
+/// repeats its report while a key is down, so silence this long means it
+/// dropped out (flat battery, out of range) and the move is released.
+const SILENCE: Duration = Duration::from_secs(1);
 /// How often the handset is told the UTC day it folds into key checksums.
 const CLOCK: Duration = Duration::from_secs(2);
 
@@ -161,6 +170,15 @@ struct Hand {
     frame_down: bool,
     /// GoTo Origin was down on the previous report.
     origin_down: bool,
+    /// Every key that holds a move must come up before another move starts:
+    /// set by STOP, a refused start, FN changing under a held Z or Blow Air
+    /// key, and a handset that went silent.
+    must_release: bool,
+    /// FN was down on the previous report.
+    fn_down: bool,
+    /// Z+, Z− or Blow Air, which FN changes the meaning of, was down on the
+    /// previous report.
+    fn_keyed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,6 +261,36 @@ impl Hand {
         self.origin_down = down;
         pressed
     }
+
+    /// The move `report` asks for now. It is [`jog_of`] until something ends
+    /// the press: STOP, a refused start, or FN pressed or let go while Z+, Z−
+    /// or Blow Air stays down (which would otherwise turn a table jog into a
+    /// head jog). After that nothing starts until every holding key is up,
+    /// so a key still held cannot move the machine again on its own.
+    fn wanted(&mut self, report: Report) -> Option<Jog> {
+        if !holding(report) {
+            self.must_release = false;
+        }
+        let fn_down = report.keys.contains(&FN);
+        let fn_keyed = report.keys.iter().any(|key| matches!(*key, Z_UP | Z_DOWN | BLOW_AIR));
+        if fn_keyed && self.fn_keyed && fn_down != self.fn_down {
+            self.must_release = true;
+        }
+        self.fn_down = fn_down;
+        self.fn_keyed = fn_keyed;
+        if report.keys.contains(&STOP) && (holding(report) || self.active.is_some()) {
+            self.must_release = true;
+        }
+        if self.must_release { None } else { jog_of(report, self.pace) }
+    }
+}
+
+/// Whether a key that holds a move is down: a direction, Z+, Z− or Blow Air.
+fn holding(report: Report) -> bool {
+    report
+        .keys
+        .iter()
+        .any(|key| matches!(*key, 0x11 | 0x13 | 0x12 | 0x0F | Z_UP | Z_DOWN | BLOW_AIR))
 }
 
 /// Press and release edges. A continued hold produces nothing; the driver
@@ -340,9 +388,10 @@ fn jog_of(report: Report, pace: Pace) -> Option<Jog> {
     }
 }
 
-/// The valve Blow opens. With a compiled job it is that job's cut gas and
-/// pressure, which the compiler already chose for the current laser mode (CO2
-/// cuts with High Air). With none it is High Air, else Low Air at
+/// The valve Blow opens. With a job compiled to cut it is that job's cut gas
+/// and pressure, which the compiler already chose for the current laser mode (CO2
+/// cuts with High Air). With none, or with only a dry run compiled, which
+/// binds no gas, it is High Air, else Low Air at
 /// [`LOW_AIR_BAR`]. `assigned` lists the valves bound in the current mode.
 fn blow_request(
     assigned: [bool; 6],
@@ -421,7 +470,8 @@ async fn drive(shared: Shared) {
 #[cfg(windows)]
 mod windows {
     use super::{
-        CLOCK, HEARTBEAT, Hand, Lease, PRODUCT, Report, VENDOR, clock_report, decode, transition,
+        CLOCK, HEARTBEAT, Hand, Lease, PRODUCT, Report, SILENCE, VENDOR, clock_report, decode,
+        transition,
     };
     use crate::coordinator::Shared;
     use crate::document::RemoteView;
@@ -484,6 +534,7 @@ mod windows {
         let _stop_reader = StopReader(Arc::clone(&stop));
         let mut hand = Hand::default();
         let mut last_beat = Instant::now();
+        let mut last_report = Instant::now();
         let mut last_mismatch = None;
         loop {
             if closed(shared) {
@@ -494,6 +545,7 @@ mod windows {
             match events.try_recv() {
                 Ok(Event::Report(bytes)) => match decode(&bytes) {
                     Some(report) => {
+                        last_report = Instant::now();
                         if report.keys != [0, 0] {
                             tracing::debug!(?report.keys, "wireless remote keys");
                         }
@@ -517,6 +569,11 @@ mod windows {
                     release(shared, &mut hand).await;
                     return Outcome::Lost("the remote reader stopped".to_owned());
                 }
+            }
+            if hand.active.is_some_and(super::Jog::held) && last_report.elapsed() >= SILENCE {
+                tracing::warn!("wireless remote went silent during a held move; releasing it");
+                release(shared, &mut hand).await;
+                hand.must_release = true;
             }
             if hand.active.is_some_and(super::Jog::held) && last_beat.elapsed() >= HEARTBEAT {
                 let lease = hand.lease();
@@ -548,37 +605,51 @@ mod windows {
         if hand.pace(report) {
             tracing::info!(keys = ?report.keys, pace = ?hand.pace, "wireless remote pace");
         }
+        // These prepare, compile or switch the laser mode before they start,
+        // so each runs on its own task: STOP and a held move's heartbeat are
+        // never kept waiting behind one.
         if hand.calibrate(report) {
-            match crate::machine::calibrate(shared).await {
-                Ok(()) => tracing::info!("wireless remote calibrate Z"),
-                Err(error) => tracing::info!(%error, "wireless remote"),
-            }
+            let shared = shared.clone();
+            tokio::spawn(async move {
+                match crate::machine::calibrate(&shared).await {
+                    Ok(()) => tracing::info!("wireless remote calibrate Z"),
+                    Err(error) => tracing::info!(%error, "wireless remote"),
+                }
+            });
         }
         if hand.frame(report) {
-            match crate::machine::frame(shared).await {
-                Ok(()) => tracing::info!("wireless remote frame"),
-                Err(error) => tracing::info!(%error, "wireless remote"),
-            }
+            let shared = shared.clone();
+            tokio::spawn(async move {
+                match crate::machine::frame(&shared).await {
+                    Ok(()) => tracing::info!("wireless remote frame"),
+                    Err(error) => tracing::info!(%error, "wireless remote"),
+                }
+            });
         }
         if hand.origin(report) {
             let fast = hand.pace == super::Pace::Fast;
-            match crate::machine::go_origin(shared, fast).await {
-                Ok(()) => tracing::info!(fast, "wireless remote go origin"),
-                Err(error) => tracing::info!(%error, "wireless remote"),
-            }
+            let shared = shared.clone();
+            tokio::spawn(async move {
+                match crate::machine::go_origin(&shared, fast).await {
+                    Ok(()) => tracing::info!(fast, "wireless remote go origin"),
+                    Err(error) => tracing::info!(%error, "wireless remote"),
+                }
+            });
         }
         let settings = super::Settings {
             step_mm: step_length(shared).await,
             table: shared.lock().await.table_speeds,
         };
-        let wanted = super::jog_of(report, hand.pace);
+        let wanted = hand.wanted(report);
         for effect in transition(hand, wanted, settings) {
             match effect {
                 super::Effect::Start(motion, lease) => {
                     if let Err(error) = begin(shared, motion, lease.clone()).await {
                         // The run panel already says why a jog is refused.
+                        // The press is spent: the key must come up first.
                         tracing::info!(%error, "wireless remote");
                         hand.active = None;
+                        hand.must_release = true;
                         if let Some(lease) = lease {
                             let _ = crate::machine::release(shared, lease).await;
                         }
@@ -614,10 +685,15 @@ mod windows {
                     let assigned = std::array::from_fn(|selector| {
                         hardware.gas_enabled && hardware.gas_ports[selector].is_some()
                     });
-                    let cut =
-                        coordinator.draft.as_ref().and_then(|draft| draft.compiled.as_ref()).map(
-                            |compiled| (compiled.job.settings.gas, compiled.job.settings.pressure),
-                        );
+                    // A dry run binds no gas; it must not stand in for the job's.
+                    let cut = coordinator
+                        .draft
+                        .as_ref()
+                        .and_then(|draft| draft.compiled.as_ref())
+                        .filter(|compiled| !compiled.dry_run)
+                        .map(|compiled| {
+                            (compiled.job.settings.gas, compiled.job.settings.pressure)
+                        });
                     (assigned, cut)
                 };
                 let request = super::blow_request(assigned, cut)
@@ -1169,6 +1245,73 @@ mod tests {
         assert!(!hand.pace(frame) && !hand.calibrate(frame));
         assert!(!hand.pause(frame) && !hand.stop(frame));
         assert!(!hand.frame(report([PAUSE, 0])) && !hand.frame(report([STOP, 0])));
+    }
+
+    #[test]
+    fn a_key_still_held_after_stop_does_not_move_again() {
+        let mut hand = Hand::default();
+        let up = report([0x0F, 0]);
+        let wanted = hand.wanted(up);
+        assert!(wanted.is_some());
+        transition(&mut hand, wanted, settings());
+        let wanted = hand.wanted(report([0x0F, STOP]));
+        assert_eq!(wanted, None);
+        assert!(matches!(
+            transition(&mut hand, wanted, settings()).as_slice(),
+            [super::Effect::End(_)]
+        ));
+        assert_eq!(hand.wanted(up), None, "STOP let go with Y+ still down");
+        assert_eq!(hand.wanted(report([0x13, 0x0F])), None, "nor does another key start one");
+        assert_eq!(hand.wanted(report([0, 0])), None);
+        assert!(hand.wanted(up).is_some(), "a new press jogs again");
+
+        // STOP reported alone while a jog is held still spends the press.
+        let wanted = hand.wanted(up);
+        transition(&mut hand, wanted, settings());
+        assert_eq!(hand.wanted(report([STOP, 0])), None);
+        transition(&mut hand, None, settings());
+        assert_eq!(hand.wanted(up), None);
+
+        // STOP with nothing held does not block the next press.
+        let mut idle = Hand::default();
+        assert_eq!(idle.wanted(report([STOP, 0])), None);
+        assert!(idle.wanted(up).is_some());
+
+        // A refused start, or a handset that went silent, sets the same latch.
+        let mut refused = Hand { must_release: true, ..Hand::default() };
+        assert_eq!(refused.wanted(up), None);
+        assert_eq!(refused.wanted(report([0, 0])), None);
+        assert!(refused.wanted(up).is_some());
+    }
+
+    #[test]
+    fn fn_changing_under_a_held_key_ends_the_press() {
+        // FN let go before Z−: the table jog must not become a head jog.
+        let mut hand = Hand::default();
+        assert_eq!(hand.wanted(report([FN, 0])), None);
+        assert_eq!(hand.wanted(report([FN, 0x0E])), Some(moved(TABLE, false, Pace::Slow)));
+        assert_eq!(hand.wanted(report([0x0E, 0])), None);
+        assert_eq!(hand.wanted(report([FN, 0x0E])), None, "nor back to the table");
+        assert_eq!(hand.wanted(report([0, 0])), None);
+        assert_eq!(hand.wanted(report([0x0E, 0])), Some(moved(HEAD, false, Pace::Slow)));
+
+        // FN pressed during a head jog does not start the table.
+        assert_eq!(hand.wanted(report([0x0E, FN])), None);
+        assert_eq!(hand.wanted(report([FN, 0])), None);
+        assert_eq!(hand.wanted(report([FN, 0x10])), Some(moved(TABLE, true, Pace::Slow)));
+        assert_eq!(hand.wanted(report([0, 0])), None);
+
+        // FN let go under Blow Air does not open the valve.
+        assert_eq!(hand.wanted(report([FN, BLOW_AIR])), None);
+        assert_eq!(hand.wanted(report([BLOW_AIR, 0])), None);
+        assert_eq!(hand.wanted(report([0, 0])), None);
+        assert_eq!(hand.wanted(report([BLOW_AIR, 0])).map(|jog| jog.axis), Some(AIR));
+
+        // FN does not change X or Y, so it does not end those.
+        let mut xy = Hand::default();
+        assert!(xy.wanted(report([0x13, 0])).is_some());
+        assert!(xy.wanted(report([0x13, FN])).is_some());
+        assert!(xy.wanted(report([0x13, 0])).is_some());
     }
 
     #[test]

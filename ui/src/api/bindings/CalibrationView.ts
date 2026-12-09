@@ -7,8 +7,8 @@ import type { Quality } from "./Quality";
 export type CalibrationView = {
 /**
  * Start waits for a current calibration: the machine has a
- * height-sensing head and the job cuts with it. A CO2 job parks the
- * fiber head, so it needs none.
+ * height-sensing head and the job cuts with it. A CO2 job that runs
+ * with the head parked needs none.
  */
 required: boolean,
 /**

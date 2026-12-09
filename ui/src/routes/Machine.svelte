@@ -78,7 +78,7 @@
     }
     const ok = await ui.confirm({
       title: `Move during ${rule.label}?`,
-      body: `Jogging, Go to, Home, Calibrate Z, Frame and a dry run will move the machine while input ${rule.input} reports ${rule.label}, from every screen and the wireless remote. Cutting, the laser pulse and gas still wait for it to clear.`,
+      body: `Jogging, Go to, Home, Calibrate Z, Frame and a dry run will move the machine while input ${rule.input} reports ${rule.label}, from every screen and the wireless remote. Holding Low Air, High Air, High O₂ or High N₂ open (Manual outputs and the remote's Blow Air) is allowed too. Cutting, the laser pulse, gas tests and the other outputs still wait for it to clear.`,
       confirm: 'Allow motion with the beam off',
       danger: true,
     });
@@ -266,7 +266,7 @@
         </div>
         {#if rule.id >= 1000 && rule.id <= 1015}
           <div class="setting">
-            <div class="lbl">Move with the beam off during {rule.label}<small>Cutting, the laser pulse and gas always wait for it to clear</small></div>
+            <div class="lbl">Move with the beam off during {rule.label}<small>Also allows holding air, High O₂ and High N₂ · cutting, the laser pulse and gas tests always wait for it to clear</small></div>
             <button
               class="switch"
               role="switch"

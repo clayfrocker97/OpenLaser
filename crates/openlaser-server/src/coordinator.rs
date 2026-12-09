@@ -481,6 +481,10 @@ impl Coordinator {
     }
 
     /// Shows the wireless remote line, publishing only when it changed.
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "only the Windows build opens the receiver")
+    )]
     pub(crate) fn set_remote(&mut self, remote: crate::document::RemoteView) {
         if self.remote == remote {
             return;
