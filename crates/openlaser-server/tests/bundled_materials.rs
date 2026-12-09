@@ -86,7 +86,7 @@ async fn bundled_metals_preserve_source_values_and_setup_edits_survive_restart()
     openlaser_server::shutdown(&reopened).await.unwrap();
 }
 
-/// The machine's own MLaser library sits beside the clean library: every
+/// The machine's own `MLaser` library sits beside the clean library: every
 /// file kept byte for byte as the vendor's USB stick has it, tagged as the
 /// machine's, with the nozzle and focus its names state.
 #[tokio::test]

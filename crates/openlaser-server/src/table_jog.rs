@@ -119,6 +119,7 @@ impl crate::Coordinator {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp, reason = "saved speeds and pressures pass through unchanged")]
 mod tests {
     use super::*;
 

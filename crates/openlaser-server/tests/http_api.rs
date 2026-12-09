@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The real HTTP boundary, with every machine address bound to a simulator.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "isolated test server")]
+#![allow(clippy::float_cmp, reason = "saved speeds pass through unchanged")]
 mod common;
 
 use openlaser_server::coordinator::Shared;

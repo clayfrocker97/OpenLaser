@@ -19,8 +19,8 @@
 //! per press, with or without FN, and releases a jog this handset is
 //! holding. Frame (`0x06`) frames the compiled job with the laser off once
 //! per press, the same as the run panel's Frame; FN+Frame is not assigned.
-//! GoTo Origin (`0x07`) moves to the job origin once per press, fast in the
-//! fast mode; FN+GoTo Origin is not assigned. Blow Air (`0x05`) holds a gas
+//! `GoTo` Origin (`0x07`) moves to the job origin once per press, fast in the
+//! fast mode; FN+`GoTo` Origin is not assigned. Blow Air (`0x05`) holds a gas
 //! valve open while it is held, under a lease like a jog's, and closes it on
 //! release or STOP: the compiled job's cut gas for the current laser mode, or
 //! High Air without a job. FN+Blow Air is not assigned. Other codes are recognized
@@ -130,7 +130,7 @@ const PAUSE: u8 = 0x09;
 const STOP: u8 = 0x0A;
 /// Frame, like the run panel's Frame · laser off. FN+Frame is not assigned.
 const FRAME: u8 = 0x06;
-/// GoTo Origin, like the run panel's Go origin. FN+GoTo Origin is not assigned.
+/// `GoTo` Origin, like the run panel's Go origin. FN+`GoTo` Origin is not assigned.
 const GO_ORIGIN: u8 = 0x07;
 /// Blow Air, held. FN+Blow Air is not assigned.
 const BLOW_AIR: u8 = 0x05;
@@ -154,6 +154,10 @@ struct Settings {
 
 /// The jog currently owned by the handset, if a direction is held.
 #[derive(Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one independent latch per handset button, not a state machine"
+)]
 struct Hand {
     sequence: u64,
     active: Option<Jog>,
@@ -168,7 +172,7 @@ struct Hand {
     stop_down: bool,
     /// Frame was down on the previous report.
     frame_down: bool,
-    /// GoTo Origin was down on the previous report.
+    /// `GoTo` Origin was down on the previous report.
     origin_down: bool,
     /// Every key that holds a move must come up before another move starts:
     /// set by STOP, a refused start, FN changing under a held Z or Blow Air
@@ -252,7 +256,7 @@ impl Hand {
         pressed
     }
 
-    /// A new GoTo Origin press. Like Frame, FN+GoTo Origin is unmapped and
+    /// A new `GoTo` Origin press. Like Frame, FN+`GoTo` Origin is unmapped and
     /// letting FN go while it is held is not a press. The move takes no
     /// lease: it runs to the origin, and STOP ends it.
     fn origin(&mut self, report: Report) -> bool {
@@ -449,22 +453,13 @@ fn live(key: u8) -> u8 {
     if key == 0xFF { 0 } else { key }
 }
 
-/// Watches the receiver until the server closes.
+/// Watches the receiver until the server closes. Only the Windows build
+/// has a receiver to open.
 pub(crate) fn start(shared: Shared) {
-    tokio::spawn(async move {
-        drive(shared).await;
-    });
-}
-
-async fn drive(shared: Shared) {
     #[cfg(windows)]
-    {
-        windows::run(shared).await;
-    }
+    tokio::spawn(windows::run(shared));
     #[cfg(not(windows))]
-    {
-        let _ = shared;
-    }
+    drop(shared);
 }
 
 #[cfg(windows)]
@@ -529,8 +524,8 @@ mod windows {
             Err(OpenError::Busy) => return Outcome::Busy,
             Err(OpenError::Other(error)) => return Outcome::Lost(error),
         };
-        let step = step_length(shared).await;
-        publish(shared, shown, super::Pace::Slow.detail(step)).await;
+        let step_mm = step_length(shared).await;
+        publish(shared, shown, super::Pace::Slow.detail(step_mm)).await;
         let _stop_reader = StopReader(Arc::clone(&stop));
         let mut hand = Hand::default();
         let mut last_beat = Instant::now();
@@ -550,8 +545,8 @@ mod windows {
                             tracing::debug!(?report.keys, "wireless remote keys");
                         }
                         apply(shared, &mut hand, report).await;
-                        let step = step_length(shared).await;
-                        publish(shared, shown, hand.pace.detail(step)).await;
+                        let step_mm = step_length(shared).await;
+                        publish(shared, shown, hand.pace.detail(step_mm)).await;
                     }
                     None => {
                         if last_mismatch.is_none_or(|at: Instant| at.elapsed() > CLOCK) {
@@ -884,6 +879,7 @@ mod windows {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp, reason = "saved speeds and pressures pass through unchanged")]
 mod tests {
     use super::{
         AIR, BLOW_AIR, FAST_STEP, FN, FRAME, GO_ORIGIN, HEAD, Hand, Jog, LOW_AIR_BAR, Motion,

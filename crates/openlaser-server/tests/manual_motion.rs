@@ -187,7 +187,13 @@ async fn a_permitted_door_keeps_axes_and_home_open_and_cutting_closed() {
     };
     let rewired = MotionPermit { input: door.input % 24 + 1, ..door.clone() };
     assert!(shared.lock().await.save_motion_permits(vec![rewired], &[]).is_err());
-    assert!(shared.lock().await.save_motion_permits(vec![door.clone()], &[door.clone()]).is_err());
+    assert!(
+        shared
+            .lock()
+            .await
+            .save_motion_permits(vec![door.clone()], std::slice::from_ref(&door))
+            .is_err()
+    );
     let permits = shared.lock().await.save_motion_permits(vec![door.clone()], &[]).unwrap();
     shared.machine.permit_motion(permits).await.unwrap();
 
@@ -226,7 +232,8 @@ async fn a_permitted_door_keeps_axes_and_home_open_and_cutting_closed() {
     assert!(machine::pulse(&shared, 100, 10).await.is_err());
     assert!(control.writes().is_empty());
 
-    let permits = shared.lock().await.save_motion_permits(Vec::new(), &[door.clone()]).unwrap();
+    let permits =
+        shared.lock().await.save_motion_permits(Vec::new(), std::slice::from_ref(&door)).unwrap();
     shared.machine.permit_motion(permits).await.unwrap();
     until(&shared, 5, |d| !d.readiness.jog.ok && !d.readiness.head_up.ok && !d.readiness.home.ok)
         .await;
