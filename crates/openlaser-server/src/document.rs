@@ -235,6 +235,9 @@ pub struct Readiness {
     pub position: Gate,
     /// Hold a manual output.
     pub outputs: Gate,
+    /// Hold Low Air, High Air, High O₂ or High N₂, which a permitted open
+    /// door does not block.
+    pub door_gas: Gate,
     /// Set the job origin where the head is.
     pub set_origin: Gate,
     /// Compile the draft.

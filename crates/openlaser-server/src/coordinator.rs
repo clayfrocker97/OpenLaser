@@ -587,6 +587,7 @@ impl Coordinator {
             head_recovery: machine.head_recovery,
             position: motion(true, &machine.motion_blocked),
             outputs: base(&machine.blocked),
+            door_gas: base(&machine.setup_blocked),
             set_origin: self.origin_gate(machine),
             compile,
             run,

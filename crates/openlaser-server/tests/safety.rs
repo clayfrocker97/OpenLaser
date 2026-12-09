@@ -7,7 +7,7 @@
 mod common;
 
 use common::{confirmation, fixture, start, until};
-use openlaser_controller::alarms::Observation;
+use openlaser_controller::alarms::{MotionPermit, Observation};
 use openlaser_controller::simulator::Fault;
 use openlaser_controller::state::{AlarmView, ProgramState, ReliefView};
 use openlaser_core::LaserMode;
@@ -597,6 +597,105 @@ async fn postflight_belongs_to_completed_job_and_uses_shared_parking_actions() {
     assert!(postflight::action(&shared, &review.notice.id, 0).await.is_err());
     assert!(machine::go_xy(&shared, [2000., 8.]).await.is_err());
     assert!(machine::go_xy(&shared, [f64::NAN, 8.]).await.is_err());
+    openlaser_server::shutdown(&shared).await.unwrap();
+}
+
+/// With a permitted door left open, Frame and a dry run trace the job with no
+/// output switched on, and a cut still waits for the door.
+#[tokio::test]
+async fn a_permitted_open_door_lets_frame_and_dry_run_trace_but_not_cut() {
+    let (simulator, shared) = start("door-frame").await;
+    ready(&shared).await;
+    let control = simulator.control();
+    let door = {
+        let d = shared.lock().await.document();
+        let rule = d.bindings.as_ref().unwrap().rules.iter().find(|r| r.id == 1000).unwrap();
+        MotionPermit { id: rule.id, input: rule.input, label: rule.label.clone() }
+    };
+    let permits = shared.lock().await.save_motion_permits(vec![door.clone()], &[]).unwrap();
+    shared.machine.permit_motion(permits).await.unwrap();
+    control.input(door.input, Some(false));
+    until(&shared, 5, |d| {
+        d.machine.alarms.iter().any(|row| row.id == Some(1000) && row.blocking)
+            && d.readiness.frame.ok
+    })
+    .await;
+    assert!(!shared.lock().await.document().readiness.run.ok, "a cut waits for the door");
+
+    machine::frame(&shared).await.unwrap();
+    until(&shared, 15, |d| d.message.as_ref().is_some_and(|m| m.text == "Frame finished")).await;
+    assert_eq!(control.view().outputs, 0, "the frame switched nothing on");
+
+    let refused = common::run(&shared).await.unwrap_err().to_string();
+    assert!(refused.contains("Door alarm"), "{refused}");
+
+    machine::compile(&shared, true).await.unwrap();
+    until(&shared, 5, |d| d.readiness.run.ok).await;
+    common::run(&shared).await.unwrap();
+    until(&shared, 10, |d| d.machine.program.as_ref().is_some_and(|p| p.started)).await;
+    machine::stop(&shared).await.unwrap();
+    until(&shared, 10, |d| d.machine.operation.is_none()).await;
+    openlaser_server::shutdown(&shared).await.unwrap();
+}
+
+/// With a permitted door left open, Low Air, High Air, High O₂ and High N₂ can
+/// be held and released, and Low O₂ and Low N₂ still wait for the door.
+#[tokio::test]
+async fn a_permitted_open_door_lets_air_and_high_gases_blow_but_not_low_ones() {
+    use openlaser_controller::lease::Lease;
+    use openlaser_server::machine::OutputRequest;
+    let (simulator, shared) = start("door-air").await;
+    connect::connect(&shared).await.unwrap();
+    machine::home(&shared).await.unwrap();
+    until(&shared, 10, |d| d.machine.session.homed && d.machine.operation.is_none()).await;
+    until(&shared, 5, |d| d.readiness.outputs.ok && d.readiness.door_gas.ok).await;
+    let control = simulator.control();
+    let (door, gas) = {
+        let d = shared.lock().await.document();
+        let bindings = d.bindings.as_ref().unwrap();
+        let rule = bindings.rules.iter().find(|r| r.id == 1000).unwrap();
+        let door = MotionPermit { id: rule.id, input: rule.input, label: rule.label.clone() };
+        (door, bindings.outputs.gas)
+    };
+    let low = (0..6u8)
+        .find(|&s| gas[usize::from(s)] && !openlaser_server::gas::door_permitted(s))
+        .expect("a bound low gas");
+    let permits = shared.lock().await.save_motion_permits(vec![door.clone()], &[]).unwrap();
+    shared.machine.permit_motion(permits).await.unwrap();
+    control.input(door.input, Some(false));
+    until(&shared, 5, |d| {
+        d.machine.alarms.iter().any(|row| row.id == Some(1000) && row.blocking)
+            && d.readiness.door_gas.ok
+            && !d.readiness.outputs.ok
+    })
+    .await;
+
+    let lease = |sequence| Lease { client: "door-air".into(), sequence };
+    let permitted: Vec<u8> = (0..6u8)
+        .filter(|&s| gas[usize::from(s)] && openlaser_server::gas::door_permitted(s))
+        .collect();
+    assert!(permitted.len() >= 2, "the fixture binds air and a high gas: {permitted:?}");
+    for (sequence, selector) in (1..).zip(permitted) {
+        let held = OutputRequest::Gas { selector, pressure: 1. };
+        machine::outputs(&shared, held, lease(sequence)).await.unwrap();
+        until(&shared, 5, |d| d.machine.operation.is_some() && control.view().outputs != 0).await;
+        machine::release(&shared, lease(sequence)).await.unwrap();
+        until(&shared, 5, |d| d.machine.operation.is_none()).await;
+        assert_eq!(control.view().outputs, 0, "releasing closes valve {selector}");
+    }
+
+    let other = OutputRequest::Gas { selector: low, pressure: 1. };
+    // Admission refuses it on the next poll, before any valve opens.
+    if let Err(error) = machine::outputs(&shared, other, lease(100)).await {
+        assert!(error.to_string().contains("Door alarm"), "{error}");
+    } else {
+        until(&shared, 5, |d| {
+            d.machine.operation.is_none()
+                && d.message.as_ref().is_some_and(|m| m.error && m.text.contains("Door alarm"))
+        })
+        .await;
+    }
+    assert_eq!(control.view().outputs, 0, "no other gas opened");
     openlaser_server::shutdown(&shared).await.unwrap();
 }
 

@@ -70,6 +70,7 @@ async fn a_released_owned_press_cannot_start_or_affect_a_later_press() {
         off: vec![requests::digital_output(3, false).unwrap()],
         lease: Duration::from_millis(300),
         duration: None,
+        door_permitted: false,
     };
     machine.release_owned(Some(press(1))).await.unwrap();
     assert!(
@@ -277,6 +278,7 @@ async fn setup_motion_works_with_process_alarms_but_jobs_and_laser_outputs_do_no
             off: vec![requests::head_cancel()],
             lease: Duration::from_millis(300),
             duration: Some(Duration::from_millis(150)),
+            door_permitted: false,
         })
         .await
         .unwrap();
@@ -299,6 +301,7 @@ async fn setup_motion_works_with_process_alarms_but_jobs_and_laser_outputs_do_no
                 off: vec![requests::digital_output(3, false).unwrap()],
                 lease: Duration::from_millis(300),
                 duration: Some(Duration::from_millis(100)),
+                door_permitted: false,
             })
             .await
             .is_err()
@@ -920,6 +923,7 @@ async fn z_recovery_works_before_home_without_resetting_or_enabling_other_motion
         off: vec![requests::head_cancel()],
         lease: Duration::from_millis(300),
         duration: None,
+        door_permitted: false,
     };
     assert!(machine.outputs(plan(true)).await.is_err());
     assert!(control.writes().is_empty());
@@ -953,6 +957,7 @@ async fn stopping_or_faulting_during_startup_head_clearance_never_starts_the_fif
             off: vec![requests::head_cancel()],
             lease: Duration::from_secs(2),
             duration: Some(Duration::from_millis(400)),
+            door_permitted: false,
         })
         .await
         .unwrap();
@@ -1004,6 +1009,7 @@ async fn manual_outputs_hold_until_released() {
         ],
         lease: Duration::from_secs(2),
         duration: None,
+        door_permitted: false,
     };
     let held = tokio::spawn({
         let machine = machine.clone();
@@ -1109,6 +1115,7 @@ async fn held_output_lease_expires_between_slow_feedback_reads() {
         off: vec![requests::digital_output(3, false).unwrap()],
         lease: Duration::from_millis(350),
         duration: None,
+        door_permitted: false,
     };
     let held = tokio::spawn({
         let machine = machine.clone();
@@ -1304,6 +1311,7 @@ async fn a_head_jogged_onto_the_plate_rises_to_the_safe_height() {
         off: vec![requests::head_cancel()],
         lease: Duration::from_secs(5),
         duration: None,
+        door_permitted: false,
     };
     let jog = tokio::spawn({
         let machine = machine.clone();
@@ -1320,6 +1328,7 @@ async fn a_head_jogged_onto_the_plate_rises_to_the_safe_height() {
         off: vec![requests::head_cancel()],
         lease: Duration::from_secs(5),
         duration: None,
+        door_permitted: false,
     };
     machine.outputs(up).await.expect("up is away from the plate");
     machine.shutdown().await.unwrap();

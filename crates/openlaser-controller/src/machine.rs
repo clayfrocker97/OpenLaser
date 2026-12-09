@@ -476,6 +476,7 @@ impl Job {
             }
             Self::Motion(motion, _) => motion.concession(snapshot),
             Self::Calibrate(..) => Concession::ProcessOnly,
+            Self::Outputs(outputs, _) if outputs.door_permitted() => Concession::ProcessOnly,
             Self::Outputs(outputs, _) => outputs
                 .head_jog()
                 .map_or(Concession::None, |up| outputs::head_concession(snapshot, up)),

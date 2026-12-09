@@ -17,7 +17,14 @@
 //! press. Pause (`0x09`) holds a running job once per press and does not
 //! resume; FN+Pause is not assigned. STOP (`0x0A`) stops the machine once
 //! per press, with or without FN, and releases a jog this handset is
-//! holding. Other codes are recognized and logged.
+//! holding. Frame (`0x06`) frames the compiled job with the laser off once
+//! per press, the same as the run panel's Frame; FN+Frame is not assigned.
+//! GoTo Origin (`0x07`) moves to the job origin once per press, fast in the
+//! fast mode; FN+GoTo Origin is not assigned. Blow Air (`0x05`) holds a gas
+//! valve open while it is held, under a lease like a jog's, and closes it on
+//! release or STOP: the compiled job's cut gas for the current laser mode, or
+//! High Air without a job. FN+Blow Air is not assigned. Other codes are recognized
+//! and logged.
 
 use crate::coordinator::Shared;
 use crate::machine::{JogRequest, OutputRequest, TableRequest};
@@ -95,6 +102,9 @@ pub(crate) enum Motion {
     Head(OutputRequest),
     /// The W table, held.
     Table(TableRequest),
+    /// A gas valve, held: the open job's cut gas, or air without one. The
+    /// valve is chosen when the press starts.
+    Blow,
 }
 
 /// FAST/STEP. While this handset's button is held the report is key `0x0D`.
@@ -109,9 +119,20 @@ const Z_CALIBRATE: u8 = 0x0C;
 const PAUSE: u8 = 0x09;
 /// STOP, with or without FN.
 const STOP: u8 = 0x0A;
+/// Frame, like the run panel's Frame · laser off. FN+Frame is not assigned.
+const FRAME: u8 = 0x06;
+/// GoTo Origin, like the run panel's Go origin. FN+GoTo Origin is not assigned.
+const GO_ORIGIN: u8 = 0x07;
+/// Blow Air, held. FN+Blow Air is not assigned.
+const BLOW_AIR: u8 = 0x05;
 /// Axis numbers for the head and the table; 0 and 1 are X and Y.
 const HEAD: usize = 2;
 const TABLE: usize = 3;
+/// Blow rides the held-jog lease as a further axis.
+const AIR: usize = 4;
+/// Low Air's proportional pressure when no job is compiled and the machine
+/// has no High Air valve: the default of the app's Manual outputs.
+const LOW_AIR_BAR: f64 = 5.;
 
 /// The machine's saved settings a jog is built from.
 #[derive(Clone, Copy, Debug)]
@@ -136,6 +157,10 @@ struct Hand {
     pause_down: bool,
     /// STOP was down on the previous report.
     stop_down: bool,
+    /// Frame was down on the previous report.
+    frame_down: bool,
+    /// GoTo Origin was down on the previous report.
+    origin_down: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,6 +223,26 @@ impl Hand {
         self.stop_down = down;
         pressed
     }
+
+    /// A new Frame press. Like Pause, FN+Frame is left unmapped and letting
+    /// FN go while Frame is held is not a press. Frame takes no lease: the
+    /// frame is a program, and STOP ends it.
+    fn frame(&mut self, report: Report) -> bool {
+        let down = report.keys.contains(&FRAME);
+        let pressed = down && !self.frame_down && !report.keys.contains(&FN);
+        self.frame_down = down;
+        pressed
+    }
+
+    /// A new GoTo Origin press. Like Frame, FN+GoTo Origin is unmapped and
+    /// letting FN go while it is held is not a press. The move takes no
+    /// lease: it runs to the origin, and STOP ends it.
+    fn origin(&mut self, report: Report) -> bool {
+        let down = report.keys.contains(&GO_ORIGIN);
+        let pressed = down && !self.origin_down && !report.keys.contains(&FN);
+        self.origin_down = down;
+        pressed
+    }
 }
 
 /// Press and release edges. A continued hold produces nothing; the driver
@@ -233,6 +278,7 @@ fn request(jog: Jog, settings: Settings) -> Motion {
     let fast = jog.pace == Pace::Fast;
     match jog.axis {
         HEAD => Motion::Head(OutputRequest::HeadJog { up: jog.positive, fast }),
+        AIR => Motion::Blow,
         TABLE => Motion::Table(TableRequest {
             positive: jog.positive,
             speed_mm_s: settings.table.speed(fast),
@@ -251,7 +297,8 @@ fn request(jog: Jog, settings: Settings) -> Motion {
 /// held, or the two directions of one axis contradict. FAST/STEP, FN and
 /// Pause are not directions. STOP is not one either, with or without FN, so
 /// the jog this handset was holding ends and its lease is released. X and Y
-/// win over Z when both are held.
+/// win over Z when both are held. Blow Air is a held press too, the air
+/// valve standing in as one more axis; any direction wins over it.
 fn jog_of(report: Report, pace: Pace) -> Option<Jog> {
     if report.keys.contains(&STOP) {
         return None;
@@ -276,10 +323,39 @@ fn jog_of(report: Report, pace: Pace) -> Option<Jog> {
         (Some(positive), Some(other)) => {
             Some(Jog { axis: 0, positive, diagonal: Some(other), pace })
         }
-        (None, None) => z.map(|positive| {
-            let axis = if report.keys.contains(&FN) { TABLE } else { HEAD };
-            Jog { axis, positive, diagonal: None, pace }
-        }),
+        (None, None) => z
+            .map(|positive| {
+                let axis = if report.keys.contains(&FN) { TABLE } else { HEAD };
+                Jog { axis, positive, diagonal: None, pace }
+            })
+            .or_else(|| {
+                // Air ignores the pace, so FAST/STEP does not reopen the valve.
+                (report.keys.contains(&BLOW_AIR) && !report.keys.contains(&FN)).then_some(Jog {
+                    axis: AIR,
+                    positive: true,
+                    diagonal: None,
+                    pace: Pace::Slow,
+                })
+            }),
+    }
+}
+
+/// The valve Blow opens. With a compiled job it is that job's cut gas and
+/// pressure, which the compiler already chose for the current laser mode (CO2
+/// cuts with High Air). With none it is High Air, else Low Air at
+/// [`LOW_AIR_BAR`]. `assigned` lists the valves bound in the current mode.
+fn blow_request(
+    assigned: [bool; 6],
+    cut: Option<(u8, f64)>,
+) -> std::result::Result<OutputRequest, &'static str> {
+    match cut {
+        Some((selector, pressure)) if assigned.get(usize::from(selector)) == Some(&true) => {
+            Ok(OutputRequest::Gas { selector, pressure: pressure.clamp(0., 100.) })
+        }
+        Some(_) => Err("the job's gas valve is not assigned in this laser mode"),
+        None if assigned[3] => Ok(OutputRequest::Gas { selector: 3, pressure: 0. }),
+        None if assigned[0] => Ok(OutputRequest::Gas { selector: 0, pressure: LOW_AIR_BAR }),
+        None => Err("no air valve is assigned"),
     }
 }
 
@@ -478,6 +554,19 @@ mod windows {
                 Err(error) => tracing::info!(%error, "wireless remote"),
             }
         }
+        if hand.frame(report) {
+            match crate::machine::frame(shared).await {
+                Ok(()) => tracing::info!("wireless remote frame"),
+                Err(error) => tracing::info!(%error, "wireless remote"),
+            }
+        }
+        if hand.origin(report) {
+            let fast = hand.pace == super::Pace::Fast;
+            match crate::machine::go_origin(shared, fast).await {
+                Ok(()) => tracing::info!(fast, "wireless remote go origin"),
+                Err(error) => tracing::info!(%error, "wireless remote"),
+            }
+        }
         let settings = super::Settings {
             step_mm: step_length(shared).await,
             table: shared.lock().await.table_speeds,
@@ -518,6 +607,24 @@ mod windows {
             super::Motion::Xy(request) => crate::machine::jog(shared, request, lease.clone()).await,
             super::Motion::Head(request) => crate::machine::outputs(shared, request, held()?).await,
             super::Motion::Table(request) => crate::machine::table(shared, request, held()?).await,
+            super::Motion::Blow => {
+                let (assigned, cut) = {
+                    let coordinator = shared.lock().await;
+                    let hardware = &coordinator.bound()?.outputs.hardware;
+                    let assigned = std::array::from_fn(|selector| {
+                        hardware.gas_enabled && hardware.gas_ports[selector].is_some()
+                    });
+                    let cut =
+                        coordinator.draft.as_ref().and_then(|draft| draft.compiled.as_ref()).map(
+                            |compiled| (compiled.job.settings.gas, compiled.job.settings.pressure),
+                        );
+                    (assigned, cut)
+                };
+                let request = super::blow_request(assigned, cut)
+                    .map_err(|reason| crate::Error::Refused(reason.into()))?;
+                tracing::info!(?request, "wireless remote blow");
+                crate::machine::outputs(shared, request, held()?).await
+            }
         }
     }
 
@@ -703,8 +810,9 @@ mod windows {
 #[cfg(test)]
 mod tests {
     use super::{
-        FAST_STEP, FN, HEAD, Hand, Jog, Motion, PAUSE, Pace, Report, STOP, Settings, TABLE,
-        clock_report, decode, jog_of, transition,
+        AIR, BLOW_AIR, FAST_STEP, FN, FRAME, GO_ORIGIN, HEAD, Hand, Jog, LOW_AIR_BAR, Motion,
+        PAUSE, Pace, Report, STOP, Settings, TABLE, blow_request, clock_report, decode, jog_of,
+        transition,
     };
     use crate::machine::OutputRequest;
     use crate::table_jog::TableSpeeds;
@@ -951,6 +1059,116 @@ mod tests {
         assert!(!hand.pace(stop) && !hand.pace(fn_stop));
         assert!(!hand.calibrate(fn_pause) && !hand.calibrate(fn_stop));
         assert!(!hand.pause(stop) && !hand.stop(pause));
+    }
+
+    #[test]
+    fn go_origin_follows_the_captured_key_once_per_press() {
+        // Captured from this handset: GoTo Origin is 0x07, repeated while held.
+        let origin = decode(&packet(0x10, [GO_ORIGIN, 0])).unwrap();
+        let fn_origin = decode(&packet(0x10, [FN, GO_ORIGIN])).unwrap();
+        let released = report([0, 0]);
+        assert_eq!(origin, report([0x07, 0]));
+        assert_eq!(jog_of(origin, Pace::Fast), None, "GoTo Origin is not a jog");
+
+        let mut hand = Hand::default();
+        assert!(hand.origin(origin));
+        assert!(!hand.origin(origin), "holding GoTo Origin does not move again");
+        assert!(!hand.origin(released));
+        assert!(hand.origin(origin), "a second press moves again");
+        assert!(!hand.origin(released));
+        assert!(!hand.origin(fn_origin), "FN+GoTo Origin is unmapped");
+        assert!(!hand.origin(origin), "letting FN go while it is held is not a new press");
+        assert_eq!(hand.sequence, 0, "GoTo Origin takes no lease");
+        assert!(!hand.frame(origin) && !hand.pause(origin) && !hand.stop(origin));
+        assert!(!hand.origin(report([FRAME, 0])));
+    }
+
+    #[test]
+    fn blow_air_holds_the_valve_like_a_jog() {
+        // Captured from this handset: Blow Air is 0x05, repeated while held.
+        let air = decode(&packet(0x10, [BLOW_AIR, 0])).unwrap();
+        assert_eq!(air, report([0x05, 0]));
+        let held = jog_of(air, Pace::Slow).expect("Blow Air is held");
+        assert_eq!((held.axis, held.diagonal), (AIR, None));
+        assert!(held.held());
+        assert_eq!(jog_of(air, Pace::Step), Some(held), "the pace does not change the valve");
+        assert_eq!(jog_of(report([FN, BLOW_AIR]), Pace::Slow), None, "FN+Blow Air is unmapped");
+        assert_eq!(jog_of(report([BLOW_AIR, STOP]), Pace::Slow), None, "STOP closes it");
+        assert_eq!(jog_of(report([BLOW_AIR, 0x13]), Pace::Slow).map(|jog| jog.axis), Some(0));
+
+        let mut hand = Hand::default();
+        let opened = transition(&mut hand, jog_of(air, Pace::Slow), settings());
+        let [super::Effect::Start(Motion::Blow, Some(lease))] = opened.as_slice() else {
+            panic!("a held air valve: {opened:?}")
+        };
+        let lease = lease.clone();
+        assert!(transition(&mut hand, jog_of(air, Pace::Fast), settings()).is_empty());
+        let closed = transition(&mut hand, jog_of(report([0, 0]), Pace::Fast), settings());
+        assert!(
+            matches!(closed.as_slice(), [super::Effect::End(ended)] if *ended == lease),
+            "releasing closes the valve under the same lease"
+        );
+    }
+
+    #[test]
+    fn blow_uses_the_job_gas_then_air() {
+        // This machine in fiber mode: Low O₂, High Air and High N₂ are bound.
+        let fiber = [false, true, false, true, false, true];
+        assert!(
+            matches!(
+                blow_request(fiber, Some((5, 0.85))),
+                Ok(OutputRequest::Gas { selector: 5, pressure }) if pressure == 0.85
+            ),
+            "the job's High N₂"
+        );
+        assert!(
+            matches!(
+                blow_request(fiber, Some((1, 3.))),
+                Ok(OutputRequest::Gas { selector: 1, pressure }) if pressure == 3.
+            ),
+            "the job's Low O₂ at its pressure"
+        );
+        assert!(blow_request(fiber, Some((4, 1.))).is_err(), "High O₂ is not bound");
+        assert!(blow_request(fiber, Some((9, 1.))).is_err(), "no such selector");
+        assert!(
+            matches!(
+                blow_request(fiber, None),
+                Ok(OutputRequest::Gas { selector: 3, pressure }) if pressure == 0.
+            ),
+            "High Air without a job"
+        );
+        let low = [true, false, false, false, false, false];
+        assert!(matches!(
+            blow_request(low, None),
+            Ok(OutputRequest::Gas { selector: 0, pressure }) if pressure == LOW_AIR_BAR
+        ));
+        assert!(blow_request([false, true, true, false, true, true], None).is_err(), "no air");
+    }
+
+    #[test]
+    fn frame_follows_the_captured_key_once_per_press() {
+        // Captured from this handset: Frame is 0x06, repeated while held.
+        let frame = decode(&packet(0x10, [FRAME, 0])).unwrap();
+        let fn_frame = decode(&packet(0x10, [FN, FRAME])).unwrap();
+        let released = report([0, 0]);
+        assert_eq!(frame, report([0x06, 0]));
+        assert_eq!(jog_of(frame, Pace::Slow), None, "Frame is not a jog");
+
+        let mut hand = Hand::default();
+        assert!(hand.frame(frame));
+        assert!(!hand.frame(frame), "holding Frame does not frame again");
+        assert!(!hand.frame(released));
+        assert!(hand.frame(frame), "a second press frames again");
+        assert!(!hand.frame(released));
+        assert!(!hand.frame(fn_frame), "FN+Frame is unmapped");
+        assert!(!hand.frame(frame), "letting FN go while Frame is held is not a new press");
+        assert!(!hand.frame(released));
+        assert_eq!(hand.sequence, 0, "Frame takes no lease");
+        assert!(hand.active.is_none());
+
+        assert!(!hand.pace(frame) && !hand.calibrate(frame));
+        assert!(!hand.pause(frame) && !hand.stop(frame));
+        assert!(!hand.frame(report([PAUSE, 0])) && !hand.frame(report([STOP, 0])));
     }
 
     #[test]
