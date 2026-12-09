@@ -260,10 +260,22 @@ button, once each time it is pressed. It does not resume. Resume stays the
 app's hold-to-start, which checks gas before it continues. FN with Pause does
 nothing. STOP stops the machine, the same as the Stop button, once each time
 it is pressed, whether or not FN is held, and releases a jog the remote is
-holding. A refusal is written to the log, the same way a refused jog is.
-Quit MLaser first: only one program can open the
-receiver. Other buttons on the handset are recognized and
-recorded in the log; they do not start or frame a job.
+holding. Frame traces the compiled job with the laser off, the same as the
+Run panel's **Frame · laser off**, once each time it is pressed; STOP ends it.
+A frame only moves the gantry: no laser power, output, gas or head command goes
+out. With the door switched on under Safety inputs (below), Frame works from
+the app and the remote with the door open. FN with Frame does nothing.
+GoTo Origin moves to the job origin, the same as the Run panel's **Go origin**,
+once each time it is pressed: fast in the fast mode, slow otherwise. STOP ends
+the move. FN with GoTo Origin does nothing. Blow Air holds a gas valve open
+while it is held and closes it on release or STOP, like **Hold** under Machine
+tests → Manual outputs. With a job compiled it blows that job's cut gas at its
+pressure, as the job would cut in the current laser mode (CO₂ always uses High
+Air). With no job it opens High Air, or Low Air at 5 bar on a machine without
+High Air. FN with Blow Air does nothing. A
+refusal is written to the log, the same way a refused jog is. Quit MLaser
+first: only one program can open the receiver. Other buttons on the handset
+are recognized and recorded in the log; they do not start a job.
 
 ## Several parts in one job
 
@@ -567,8 +579,10 @@ Door alarm**. The screen asks before it saves.
 
 With the switch on, these work while that input is tripped, from every screen
 and the wireless remote: jogging X, Y and the head, Go to, Home, Calibrate Z,
-Frame and a dry run, and the Fiber / CO₂ switch. Cut, the laser pulse, gas
-tests and manual outputs still wait for the input to clear. Opening the door
+Frame and a dry run, the Fiber / CO₂ switch, and holding Low Air, High Air,
+High O₂ or High N₂ (the app's **Hold** under Manual outputs and the remote's
+Blow Air). Cut, the laser pulse, gas tests and the other manual outputs (Low
+O₂, Low N₂, the shutter and the pointer) still wait for the input to clear. Opening the door
 during a cut pauses it. A frame or a dry run keeps going. The alarm stays on screen the whole time.
 
 The switch belongs to the input as the backup wires and names it. If the backup

@@ -40,6 +40,10 @@ pub struct Plan {
     pub lease: Duration,
     /// A timed test ends this long after its setup sequence finishes.
     pub duration: Option<Duration>,
+    /// Only a gas valve the operator may run with a permitted door open:
+    /// no laser, shutter or pointer. Like head calibration, that door does
+    /// not block it, nor do cooling water or the laser source.
+    pub door_permitted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +120,12 @@ impl Outputs {
             && *write == requests::head_move(speed.cast_signed(), travel.cast_signed())
             && self.plan.off == [requests::head_cancel()])
         .then_some(travel.cast_signed() < 0)
+    }
+
+    /// Whether this is a door-permitted gas valve alone. Only the server
+    /// sets this, and only for a plan its bindings built from such a valve.
+    pub(crate) const fn door_permitted(&self) -> bool {
+        self.plan.door_permitted
     }
 
     /// Renews the lease.
@@ -340,6 +350,7 @@ mod tests {
             off: vec![requests::head_cancel()],
             lease: Duration::from_millis(300),
             duration: None,
+            door_permitted: false,
         }
     }
 
@@ -458,6 +469,7 @@ mod tests {
             ],
             lease: Duration::from_secs(2),
             duration: None,
+            door_permitted: false,
         }
     }
 

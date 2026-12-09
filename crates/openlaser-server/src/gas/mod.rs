@@ -46,6 +46,14 @@ pub enum GasKind {
 /// [`GasKind::of_selector`].
 pub const MAX_GAS_SELECTOR: u8 = 5;
 
+/// Whether a valve may be held open with a door the operator permitted left
+/// open: Low Air, High Air, High O₂ and High N₂. Low O₂ and Low N₂ still wait
+/// for the door, as do the shutter and the pointer.
+#[must_use]
+pub const fn door_permitted(selector: u8) -> bool {
+    matches!(selector, 0 | 3 | 4 | 5)
+}
+
 /// The highest gas pressure, in bar, a test or flow estimate accepts. It
 /// bounds requests well above any regulator this machine family ships with.
 pub const MAX_GAS_PRESSURE_BAR: f64 = 100.;
