@@ -115,3 +115,44 @@ async fn start_needs_z_calibrated_for_this_material_and_table_height() {
     assert!(shared.lock().await.document().readiness.run.ok);
     openlaser_server::shutdown(&shared).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_co2_job_starts_without_calibrating_z() {
+    let (_simulator, shared) = start("calibration-co2").await;
+    let [fiber, _] = setup(&shared).await;
+    let co2 = shared
+        .lock()
+        .await
+        .add_recipe(&NewRecipe {
+            name: "Plywood".into(),
+            laser: LaserMode::Co2,
+            thickness_mm: 3.,
+            values: Values::Bank(1),
+            gas: None,
+        })
+        .unwrap()
+        .id;
+    connect::connect(&shared).await.unwrap();
+    machine::home(&shared).await.unwrap();
+    until(&shared, 10, |d| d.machine.session.homed && d.machine.operation.is_none()).await;
+
+    // The fiber job waits for Z.
+    machine::compile(&shared, false).await.unwrap();
+    assert!(shared.lock().await.document().calibration.required);
+    assert_eq!(run_reason(&shared).await.as_deref(), Some("calibrate Z first"));
+
+    // CO2 parks the fiber head: Start is ready with Z never calibrated.
+    shared.lock().await.set_recipe(&co2).unwrap();
+    machine::compile(&shared, false).await.unwrap();
+    until(&shared, 10, |d| d.machine.session.mode == Some(LaserMode::Co2)).await;
+    let document = shared.lock().await.document();
+    assert!(!document.calibration.required);
+    assert!(document.calibration.quality.is_none(), "never calibrated");
+    assert!(document.readiness.run.ok, "{:?}", document.readiness.run.reason);
+
+    // Back on fiber, Z is asked for again.
+    shared.lock().await.set_recipe(&fiber).unwrap();
+    machine::compile(&shared, false).await.unwrap();
+    assert_eq!(run_reason(&shared).await.as_deref(), Some("calibrate Z first"));
+    openlaser_server::shutdown(&shared).await.unwrap();
+}
