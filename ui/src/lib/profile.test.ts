@@ -15,11 +15,11 @@ const nitrogen = recipe('n2', 'N2', '2.0', ['N2 - 2.0S']);
 
 describe('recipe profiles', () => {
   it('names what tells two profiles with the same gas apart', () => {
-    expect(profileLabel(clean15)).toBe('Air · 1.5 mm single nozzle');
-    expect(profileLabel(clean20)).toBe('Air · 2 mm single nozzle');
-    expect(profileLabel(machine)).toBe('Air · 1.5 mm single nozzle · Machine');
+    expect(profileLabel(clean15)).toBe('Air · 1.5 mm single');
+    expect(profileLabel(clean20)).toBe('Air · 2 mm single');
+    expect(profileLabel(machine)).toBe('Air · 1.5 mm single · Machine');
     expect(new Set([clean15, clean20, machine, nitrogen].map(profileLabel)).size).toBe(4);
-    expect(profileTitle(machine)).toBe('Stainless Steel · 1.00 mm · Air · 1.5 mm single nozzle · Machine');
+    expect(profileTitle(machine)).toBe('Stainless Steel · 1.00 mm · Air · 1.5 mm single · Machine');
     expect(profileTitle(null)).toBe('No material');
   });
 

@@ -23,13 +23,13 @@ export const profileNozzle = (recipe: Pick<RecipeView, 'summary'>): string | nul
 /** Gas, nozzle and source on one line: `Air · 1.5 mm single · Machine`. */
 export function profileLabel(recipe: Profiled): string {
   const nozzle = profileNozzle(recipe);
-  return [recipe.gas, nozzle ? `${nozzle} nozzle` : null, profileSource(recipe)].filter(Boolean).join(' · ');
+  return [recipe.gas, nozzle, profileSource(recipe)].filter(Boolean).join(' · ');
 }
 
 /** The settings that differ most between profiles: speed, power and focus. */
 export const profileSettings = (recipe: RecipeView): string => summaryLine(recipe, ['speed', 'duty', 'focus']);
 
-/** Material, thickness and profile: `Stainless Steel · 1 mm · Air · 1.5 mm single nozzle · Machine`. */
+/** Material, thickness and profile: `Stainless Steel · 1 mm · Air · 1.5 mm single · Machine`. */
 export const profileTitle = (recipe: RecipeView | null | undefined): string =>
   recipe ? `${recipe.name} · ${quantity(recipe.thickness_mm, 'mm')} · ${profileLabel(recipe)}` : 'No material';
 

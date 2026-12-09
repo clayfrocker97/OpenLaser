@@ -85,7 +85,7 @@
           </div>
         </div>
         <MaterialSummary source={pick} />
-        <button class="btn btn-primary lg block" onclick={use}>Use {pick.name} {quantity(pick.thickness_mm, 'mm')}<small class="use-profile">{profileLabel(pick)}</small></button>
+        <button class="btn btn-primary lg block use" onclick={use}><span>Use {pick.name} {quantity(pick.thickness_mm, 'mm')}</span><small class="use-profile">{profileLabel(pick)}</small></button>
         <button class="link" onclick={() => { onclose(); ui.selectedRecipe = pick!.id; ui.tab = 'materials'; }}>Edit recipes in the library</button>
       {/if}
     </div>
@@ -101,5 +101,7 @@
   .profile-head strong { font-size: 15px; }
   .profile-settings { color: var(--ink-3); font-size: var(--t-sm); }
   .badge { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; }
-  .use-profile { display: block; font-weight: 500; font-size: 12px; opacity: .85; }
+  /* Two stacked lines that wrap inside the side panel's width. */
+  .use { flex-direction: column; gap: 2px; padding: 8px 14px; white-space: normal; text-align: center; }
+  .use-profile { font-weight: 500; font-size: 12px; opacity: .85; }
 </style>
