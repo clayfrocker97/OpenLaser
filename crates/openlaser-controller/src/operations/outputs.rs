@@ -182,7 +182,12 @@ impl Outputs {
     ) -> Result<(), String> {
         if self.phase == Phase::Admitting {
             if let Some(up) = self.head_jog() {
-                admit_head_jog(snapshot, blocked, up)?;
+                if let Err(error) = admit_head_jog(snapshot, blocked, up) {
+                    if !snapshot.outputs_off(0) {
+                        snapshot.log_unexpected_outputs("head jog start", 0, 0);
+                    }
+                    return Err(error);
+                }
                 if snapshot.head_limit_alarms() != 0 {
                     // Bound the actual wire command at fresh admission, so a
                     // stale UI or a Fast press cannot enlarge recovery travel.
@@ -214,7 +219,11 @@ impl Outputs {
             return Err("an alarm interrupted the output".into());
         }
         if !self.outputs_expected(snapshot) {
-            return Err("an unexpected output is on".into());
+            snapshot.log_unexpected_outputs("outputs", self.allowed.0, self.allowed.1);
+            return Err(format!(
+                "an unexpected output is on ({})",
+                snapshot.unexpected_outputs_summary(self.allowed.0, self.allowed.1)
+            ));
         }
         if self.head_jog().is_some()
             && (snapshot.status.fifo_activity() != 0
@@ -323,7 +332,7 @@ pub(crate) fn admit_head_jog(
 ) -> Result<(), String> {
     admit_alarms(snapshot.head_jog_alarms_clear(up), blocked)?;
     if !snapshot.outputs_off(0) {
-        return Err("outputs are on".into());
+        return Err(format!("outputs are on ({})", snapshot.unexpected_outputs_summary(0, 0)));
     }
     admit_idle(snapshot)?;
     if !snapshot.stationary() || snapshot.status.fifo_activity() != 0 {

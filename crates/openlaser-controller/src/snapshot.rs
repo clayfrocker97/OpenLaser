@@ -231,6 +231,50 @@ impl Snapshot {
         self.status.outputs() & !allowed == 0 && self.status.extended_outputs() == 0
     }
 
+    /// Concise description of outputs that are unexpectedly on, naming ports
+    /// and raw bit masks so operators and logs can see which bit tripped.
+    #[must_use]
+    pub(crate) fn unexpected_outputs_summary(
+        &self,
+        allowed_standard: u16,
+        allowed_extended: u32,
+    ) -> String {
+        describe_outputs(
+            self.status.outputs() & !allowed_standard,
+            self.status.extended_outputs() & !allowed_extended,
+        )
+    }
+
+    /// Logs the full output, alarm and head feedback words when an unexpected
+    /// output blocks or interrupts an active operation.
+    pub(crate) fn log_unexpected_outputs(
+        &self,
+        context: &'static str,
+        allowed_standard: u16,
+        allowed_extended: u32,
+    ) {
+        let standard = self.status.outputs();
+        let extended = self.status.extended_outputs();
+        let summary = describe_outputs(standard & !allowed_standard, extended & !allowed_extended);
+        tracing::warn!(
+            context,
+            word5 = format_args!("{:#010x}", self.status.word(5)),
+            outputs = format_args!("{standard:#06x}"),
+            extended_outputs = format_args!("{extended:#010x}"),
+            allowed_standard = format_args!("{allowed_standard:#06x}"),
+            allowed_extended = format_args!("{allowed_extended:#010x}"),
+            alarm_group_1 = format_args!("{:#010x}", self.status.alarm_group_1()),
+            alarm_group_2 = format_args!("{:#010x}", self.status.alarm_group_2()),
+            head_alarms = format_args!("{:#010x}", self.head.alarm_word()),
+            head_command = self.head.command(),
+            head_status = self.head.status_byte(),
+            head_height = self.head.height(),
+            fifo_activity = self.status.fifo_activity(),
+            %summary,
+            "unexpected controller output feedback"
+        );
+    }
+
     /// Whether X and Y report no speed and no motion phase.
     #[must_use]
     pub const fn xy_stationary(&self) -> bool {
@@ -341,6 +385,37 @@ impl Capture {
         }
         Ok(runtime)
     }
+}
+
+fn describe_outputs(standard: u16, extended: u32) -> String {
+    let mut parts = Vec::new();
+    if standard != 0 {
+        let mut labels = Vec::new();
+        for bit in 0..16u8 {
+            if standard & (1u16 << bit) != 0 {
+                if bit < 10 {
+                    labels.push(format!("port {}", bit + 1));
+                } else {
+                    labels.push(format!("word5 bit {bit}"));
+                }
+            }
+        }
+        parts.push(format!("std {standard:#06x} [{}]", labels.join(", ")));
+    }
+    if extended != 0 {
+        let mut labels = Vec::new();
+        for bit in 0..32u8 {
+            if extended & (1u32 << bit) != 0 {
+                if bit < 16 {
+                    labels.push(format!("port {}", bit + 11));
+                } else {
+                    labels.push(format!("word22 bit {bit}"));
+                }
+            }
+        }
+        parts.push(format!("ext {extended:#010x} [{}]", labels.join(", ")));
+    }
+    if parts.is_empty() { "none".into() } else { parts.join(", ") }
 }
 
 fn decode<T>(
@@ -458,5 +533,19 @@ pub(crate) mod tests {
         assert!(snapshot.xy_stationary());
         assert_eq!(snapshot.class(), AxisClass::Fifo);
         assert!(snapshot.alarms_clear() && snapshot.head_idle());
+    }
+
+    #[test]
+    fn unexpected_outputs_summary_names_ports_and_upper_bits() {
+        let standard = snapshot_with(&[(5, (1 << 0) | (1 << 5) | (1 << 10))], &[], &[]);
+        assert_eq!(
+            standard.unexpected_outputs_summary(1 << 0, 0),
+            "std 0x0420 [port 6, word5 bit 10]"
+        );
+        let extended = snapshot_with(&[(22, (1 << 0) | (1 << 16))], &[], &[]);
+        assert_eq!(
+            extended.unexpected_outputs_summary(0, 0),
+            "ext 0x00010001 [port 11, word22 bit 16]"
+        );
     }
 }
