@@ -7,6 +7,7 @@
   import { ui } from '../../stores/ui.svelte';
   import { explain, laserLabel, plural } from '../../lib/format';
   import { pictureOf, materialsOf, materialKey, type Material } from '../../lib/materials';
+  import { profileSource, sortProfiles } from '../../lib/profile';
   import { droppedFiles, picked, type Picked } from '../../lib/recipe-import';
   import ImportRecipes from './ImportRecipes.svelte';
   import type { RecipeView } from '../../api';
@@ -81,10 +82,10 @@
         {#if opened === m.key}
           {#each gasesOf(m) as gas (gas)}
             <span class="gas">{gas}</span>
-            {#each m.recipes.filter((r) => r.gas === gas) as r (r.id)}
+            {#each sortProfiles(m.recipes.filter((r) => r.gas === gas)) as r (r.id)}
               <button
                 class="rec" class:on={r.id === selected?.id} aria-pressed={r.id === selected?.id} onclick={() => onselect(r)}
-              ><strong>{r.thickness_mm > 0 ? quantity(r.thickness_mm, 'mm') : 'No thickness'}</strong><MaterialSummary source={r} variant="line" /></button>
+              ><strong>{r.thickness_mm > 0 ? quantity(r.thickness_mm, 'mm') : 'No thickness'}{#if profileSource(r)}<span class="src">{profileSource(r)}</span>{/if}</strong><MaterialSummary source={r} variant="line" /></button>
             {/each}
           {/each}
         {/if}

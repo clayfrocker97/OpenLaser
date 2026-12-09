@@ -8,6 +8,7 @@
   import Field from './Field.svelte';
   import Inspector from './Inspector.svelte';
   import { GAS, bankOf, shown, curvePoints, cutStart, cutStartEdits, field, headMode, isOn, manuType, mode, modeEdits, stageCount, stageKey, stageOf, type Editor, type HeadMode, type Mode } from '../../lib/recipe';
+  import { profileLabel } from '../../lib/profile';
   import type { RecipeView } from '../../api';
 
   let { ed, which, recipe, visible, recipes, film, onfilm, onclose }: {
@@ -156,7 +157,7 @@
       <div class="field"><span class="lbl">Film process</span>
         <div class="pick-list">
           <button class="from" class:on={!film} onclick={() => onfilm(null)}><span>None</span></button>
-          {#each candidates as r (r.id)}<button class="from" class:on={film?.id === r.id} onclick={() => onfilm(r.id)}><span>{r.name}</span><small>{quantity(r.thickness_mm, 'mm')} · {r.gas}</small></button>{/each}
+          {#each candidates as r (r.id)}<button class="from" class:on={film?.id === r.id} onclick={() => onfilm(r.id)}><span>{r.name}</span><small>{quantity(r.thickness_mm, 'mm')} · {profileLabel(r)}</small></button>{/each}
         </div>
       </div>
       <p class="muted">Film removal uses its selected recipe.</p>
