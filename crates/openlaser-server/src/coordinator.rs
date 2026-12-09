@@ -1244,19 +1244,26 @@ impl Coordinator {
                 tracing::warn!(%error, "the defaults marker was not written");
             }
         }
-        let metals = self.config.data_dir.join("metal-library-2026-07-21-seeded");
-        if metals.exists() {
+        self.seed_collection("metal-library-2026-07-21-seeded", crate::defaults::METALS);
+        self.seed_collection("mlaser-machine-library-seeded", crate::defaults::MACHINE);
+    }
+
+    /// Imports one bundled collection, once: the marker is written only
+    /// when every file imported, so a failed file is retried next launch.
+    fn seed_collection(&mut self, marker: &str, files: &[(&str, &[u8])]) {
+        let marker = self.config.data_dir.join(marker);
+        if marker.exists() {
             return;
         }
         let mut complete = true;
-        for (name, bytes) in crate::defaults::METALS {
+        for (name, bytes) in files {
             if let Err(error) = self.import_recipe(name, bytes) {
                 complete = false;
                 tracing::warn!(%name, %error, "a bundled recipe was not imported");
             }
         }
-        if complete && let Err(error) = std::fs::write(&metals, b"") {
-            tracing::warn!(%error, "the metal library marker was not written");
+        if complete && let Err(error) = std::fs::write(&marker, b"") {
+            tracing::warn!(%error, marker = %marker.display(), "a bundled library marker was not written");
         }
     }
 
