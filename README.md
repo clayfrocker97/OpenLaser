@@ -92,7 +92,9 @@ local build input and is excluded from Git. Cross-compilation and packaging
 instructions are in [RELEASING.md](RELEASING.md).
 
 The bundled material library includes 50 metal recipes from the supplied clean
-Mlaser library, plus the existing basswood recipe. Metal recipes use OpenLaser's
+Mlaser library, the existing basswood recipe, and the 52 cutting parameters
+MLaser supplied on the machine's USB stick (38 fiber metals at 1200 W and 14
+CO2 recipes), kept byte for byte and tagged `Machine`. Metal recipes use OpenLaser's
 default artwork and offer editable nozzle diameter, nozzle type and manual focus.
 
 The native window uses WebKit on macOS, WebView2 on Windows, and WebKitGTK on

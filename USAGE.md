@@ -434,7 +434,12 @@ Start, Pause and Resume retain the drawing's zoom and pan.
 ## Materials and process settings
 
 The bundled library contains 50 metal recipes from the supplied clean MLaser
-library plus a basswood CO₂ recipe. These are starting recipes whose suitability
+library, a basswood CO₂ recipe, and the 52 cutting parameters MLaser supplied on
+the machine's USB stick: fiber metals at 1200 W with nitrogen, oxygen or air,
+and CO₂ acrylic, MDF and plywood. The machine's recipes are tagged `Machine`, so
+where both libraries have the same material, thickness and gas you can tell
+them apart; their values are exactly as MLaser supplied them. These are
+starting recipes whose suitability
 must be checked for your machine, laser power, optics, nozzle and stock.
 
 Material cards open the recipe editor. The header contains material, thickness,
