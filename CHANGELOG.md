@@ -2,8 +2,41 @@
 
 Versions use Semantic Versioning, with prerelease identifiers for alpha builds.
 
-## Unreleased
+## 0.1.0-alpha.5 — 2026-12-20
 
+The wireless remote, an open door for setup work, recipe profiles and CO2
+jobs without a Z calibration.
+
+- The XHC wireless remote MLaser used now drives the machine. The arrows jog
+  X and Y, Z+/Z- jog the head and FN+Z jogs the W table; FAST/STEP cycles
+  slow, fast and step. Frame, GoTo Origin and FN+Z-Calibration fire once per
+  press, Blow Air holds a gas valve like a jog, Pause holds the job and STOP
+  stops the machine. A held move is released when the handset goes silent
+  for a second, and the Run panel says when the receiver is connected and
+  names the jog mode.
+- A custom alarm input, such as a door switch, can be permitted under
+  Settings > Machine > Safety inputs. With it tripped, jogging, positioning,
+  homing, Calibrate Z, framing and a laser-off dry run still work, and Low
+  Air, High Air, High O2 and High N2 may be held. A cut and the laser pulse
+  still wait for the door to close, and opening it during a cut still pauses
+  the cut. The permit names the input's id, port and label, so a rewired or
+  renamed input blocks again.
+- A CO2 job starts without calibrating Z when CO2 runs with the head parked
+  (manual focus, or a backup that disables Z for CO2). The calibration view
+  says whether a calibration is required.
+- The material sheet's "Assist gas" row is now a "Profile" list. Each option
+  names its gas, nozzle and source and shows its cut speed, power and focus.
+  Changing thickness keeps the chosen gas, nozzle and source where the new
+  thickness has them, and recent materials reopen the exact recipe.
+- The W table jog speeds are saved for every screen (20 and 50 mm/s by
+  default), shown in Settings and used by the Run panel and the remote.
+- When an unexpected output stops homing, a jog, limit recovery, a
+  parameters write or an output operation, the error names the ports and
+  raw bits that are on. Homing's XY search checks alarms before outputs and
+  reports them separately.
+- A held button on an iPad or iPhone no longer brings up the copy/paste
+  callout.
+- Dependencies flagged by security advisories are updated.
 - The library now also seeds the 52 cutting parameters MLaser supplied on the
   machine's USB stick (38 fiber metals at 1200 W, 14 CO2 recipes), byte for
   byte and tagged `Machine`, beside the existing clean MLaser library.
