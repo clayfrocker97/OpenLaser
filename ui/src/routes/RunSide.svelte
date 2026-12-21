@@ -12,10 +12,10 @@
   import { api } from '../api/client';
   import { server } from '../stores/server.svelte';
   import { ui } from '../stores/ui.svelte';
-  import { osk } from '../lib/osk.svelte';
   import { explain, laserLabel } from '../lib/format';
   import { access } from '../lib/access.svelte';
   import { plain } from '../lib/plain';
+  import { editTableSpeed } from '../lib/table-speeds';
 
   const doc = $derived(server.doc!);
   const machine = $derived(doc.machine);
@@ -47,7 +47,7 @@
   }
 
   type Axis = 0 | 1 | 'z' | 'w';
-  let tableSpeed = $state(5);
+  const tableSpeed = $derived(doc.table_speeds[ui.jogFast ? 'fast_mm_s' : 'slow_mm_s']);
   let auxiliary = $state<'z' | 'w'>('z');
   const tableEnabled = $derived(doc.bindings?.table_maximum_mm != null);
   const auxiliaryUp = $derived(auxiliary === 'z' ? headJog && readiness.head_up.ok : tableEnabled && readiness.jog.ok);
@@ -87,9 +87,6 @@
   /** The arrow's rotation on a diagonal jog key, in degrees. */
   const cornerTurn = (xPositive: boolean, yPositive: boolean): number =>
     yPositive ? (xPositive ? 45 : -45) : (xPositive ? 135 : -135);
-  function editTableSpeed(): void {
-    osk.number('Table speed', tableSpeed, 'mm/s', v => { if (v > 0 && v <= 100) tableSpeed = v; });
-  }
 </script>
 
 {#snippet key(axis: Axis, positive: boolean, icon: string, label: string, enabled: boolean)}
@@ -108,6 +105,9 @@
 
 <aside class="panel side run-side">
  <div class="run-side-scroll">
+  {#if doc.remote.detail}
+    <p class="remote-status" role="status">{doc.remote.detail}</p>
+  {/if}
   {#if machine.program?.state === 'held' && doc.recovery?.pause_position}
     <div class="pause-position" role="status">
       <strong>Paused at X {distance(doc.recovery.pause_position[0])} · Y {distance(doc.recovery.pause_position[1])} {unitLabel('mm')}</strong>
@@ -195,7 +195,9 @@
     {#if tableEnabled}
       <div class="table-readout">
         <span>W <strong>{quantity(feedback?.table_mm, 'mm')}</strong></span>
-        <button class="btn btn-ghost" onclick={editTableSpeed}>{quantity(tableSpeed, 'mm/s')}</button>
+        <button class="btn btn-ghost" onclick={() => editTableSpeed(ui.jogFast)} title="Saved for every screen and the remote">
+          {ui.jogFast ? 'Fast' : 'Slow'} {quantity(tableSpeed, 'mm/s')}
+        </button>
       </div>
     {:else}<p class="muted auxiliary-hint">W table motion is not enabled in the loaded machine configuration.</p>{/if}
   {:else if !headEnabled}<p class="muted auxiliary-hint">No head controller configured.</p>
@@ -211,6 +213,7 @@
 
 <style>
   .run-side { padding:12px; }
+  .remote-status { margin:0; font-size:var(--t-sm); color:var(--ink-2); }
   .pause-position { display:flex; flex-direction:column; gap:5px; padding:10px; border:1px solid var(--hold); border-radius:9px; font-size:var(--t-sm); }
   .pause-position span { color:var(--ink-3); line-height:1.4; }
   .run-side-scroll { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding-right:2px; }

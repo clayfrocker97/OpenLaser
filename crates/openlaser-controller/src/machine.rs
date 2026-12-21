@@ -9,7 +9,7 @@
 //! operation and publishes the state. Stop, hold, release and heartbeat
 //! are accepted while an operation runs; anything else is refused as busy.
 
-use crate::alarms::{Concession, Monitor};
+use crate::alarms::{Concession, Monitor, MotionPermit};
 use crate::bindings::Bindings;
 use crate::config::Config;
 use crate::lease::{Lease, Leases};
@@ -67,6 +67,7 @@ enum Travel {
 enum Command {
     Connect(Option<(SocketAddrV4, Ipv4Addr)>, Reply<Identity>),
     Configure(Box<Bindings>, Reply<()>),
+    PermitMotion(Vec<MotionPermit>, Reply<()>),
     Home { head_only: bool, reply: Reply<()> },
     Calibrate(Reply<Quality>),
     Travel(motion::Request, Travel, Option<Lease>, Reply<()>, Reply<()>),
@@ -115,6 +116,7 @@ impl Command {
         match self {
             Self::Connect(_, reply) => drop(reply.send(Err(error))),
             Self::Configure(_, reply)
+            | Self::PermitMotion(_, reply)
             | Self::Home { reply, .. }
             | Self::SwitchMode(reply)
             | Self::Relieve(_, reply)
@@ -219,6 +221,14 @@ impl Machine {
     /// Installs the machine bindings; allowed whenever nothing is running.
     pub async fn configure(&self, bindings: Bindings) -> Result<()> {
         self.ask(|reply| Command::Configure(Box::new(bindings), reply)).await
+    }
+
+    /// Replaces the custom inputs that jogging, positioning, homing, head
+    /// calibration, framing and a laser-off dry run may see past; allowed at
+    /// any time. A move under way stops on the next poll if its input is no
+    /// longer permitted.
+    pub async fn permit_motion(&self, permits: Vec<MotionPermit>) -> Result<()> {
+        self.ask(|reply| Command::PermitMotion(permits, reply)).await
     }
 
     /// Go Origin, or the head-only search that relieves the head reference
@@ -452,6 +462,10 @@ impl Job {
     /// What this job may see past when it asks whether it is blocked.
     fn concession(&self, snapshot: &Snapshot) -> Concession {
         match self {
+            Self::Run(run, _) if run.laser_off() => Concession::LaserOff {
+                preparing_head: run.preparing_head(),
+                other_head_faults: home::other_head_faults(snapshot),
+            },
             Self::Run(run, _) if run.preparing_head() => {
                 Concession::HeadHome { other_head_faults: home::other_head_faults(snapshot) }
             }
@@ -462,6 +476,7 @@ impl Job {
             }
             Self::Motion(motion, _) => motion.concession(snapshot),
             Self::Calibrate(..) => Concession::ProcessOnly,
+            Self::Outputs(outputs, _) if outputs.door_permitted() => Concession::ProcessOnly,
             Self::Outputs(outputs, _) => outputs
                 .head_jog()
                 .map_or(Concession::None, |up| outputs::head_concession(snapshot, up)),
@@ -660,6 +675,10 @@ impl Task {
             Command::Configure(bindings, reply) => {
                 let outcome = self.configure(*bindings);
                 self.answer(reply, outcome);
+            }
+            Command::PermitMotion(permits, reply) => {
+                self.monitor.permit_motion(permits);
+                self.answer(reply, Ok(()));
             }
             Command::Home { head_only, reply } => {
                 self.launch(self.prepare_home(head_only), reply, Job::Home);
@@ -914,7 +933,15 @@ impl Task {
         if program.mode != bindings.mode {
             return Err(Error::Refused("the program was compiled for another laser".into()));
         }
-        if let Some(blocked) = self.monitor.blocked() {
+        let blocked = if program.laser_off {
+            self.monitor.blocked_for(Concession::LaserOff {
+                preparing_head: program.prepare_head,
+                other_head_faults: self.snapshot.as_ref().is_some_and(home::other_head_faults),
+            })
+        } else {
+            self.monitor.blocked()
+        };
+        if let Some(blocked) = blocked {
             return Err(Error::Refused(format!("alarms are active: {blocked}")));
         }
         let capacity = self.connected()?.capacity;
@@ -1694,6 +1721,10 @@ impl Task {
                 other_head_faults: self.snapshot.as_ref().is_some_and(home::other_head_faults),
             }),
             setup_blocked: self.monitor.blocked_for(Concession::ProcessOnly),
+            laser_off_blocked: self.monitor.blocked_for(Concession::LaserOff {
+                preparing_head: false,
+                other_head_faults: self.snapshot.as_ref().is_some_and(home::other_head_faults),
+            }),
             xy_jog_blocked: std::array::from_fn(|axis| {
                 [false, true].map(|positive| self.xy_jog_blocked(axis, positive))
             }),

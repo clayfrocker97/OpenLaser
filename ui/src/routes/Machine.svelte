@@ -15,8 +15,10 @@
   import { SETTINGS_PAGES } from '../lib/navigation';
   import { APP_VERSION } from '../lib/version';
   import { settingsEdits } from '../lib/settings-edits.svelte';
+  import { editTableSpeed } from '../lib/table-speeds';
   import { access, rememberLayout } from '../lib/access.svelte';
   import { api } from '../api/client';
+  import type { RuleView } from '../api';
   import { server } from '../stores/server.svelte';
   import { ui } from '../stores/ui.svelte';
   import { osk } from '../lib/osk.svelte';
@@ -59,6 +61,28 @@
   function route(key: 'adapter' | 'controller' | 'host', value: string, saved: string): void {
     if (value === saved) return;
     void run(() => api.setRoute({ [key]: value, expected: { [key]: saved } }), 'Saved · used from the next connection.');
+  }
+
+  // A custom alarm input, such as a door, that jogging, homing, calibration,
+  // framing and a laser-off dry run may see past. Letting motion past an
+  // interlock is confirmed (DESIGN.md rule 7); taking that away is not. It
+  // saves at once, for every screen.
+  const permitted = (rule: RuleView): boolean =>
+    doc.motion_permits.some(p => p.id === rule.id && p.input === rule.input && p.label === rule.label);
+  async function permitMotion(rule: RuleView): Promise<void> {
+    const saved = $state.snapshot(doc.motion_permits);
+    const others = saved.filter(p => p.id !== rule.id);
+    if (permitted(rule)) {
+      await run(() => api.saveMotionPermits(others, saved), `${rule.label} blocks jogging, homing, calibration, framing and dry runs again.`);
+      return;
+    }
+    const ok = await ui.confirm({
+      title: `Move during ${rule.label}?`,
+      body: `Jogging, Go to, Home, Calibrate Z, Frame and a dry run will move the machine while input ${rule.input} reports ${rule.label}, from every screen and the wireless remote. Holding Low Air, High Air, High O₂ or High N₂ open (Manual outputs and the remote's Blow Air) is allowed too. Cutting, the laser pulse, gas tests and the other outputs still wait for it to clear.`,
+      confirm: 'Allow motion with the beam off',
+      danger: true,
+    });
+    if (ok) await run(() => api.saveMotionPermits([...others, { id: rule.id, input: rule.input, label: rule.label }], saved), 'Saved.');
   }
 
   function toggleTheme(): void {
@@ -217,6 +241,14 @@
       <div class="setting"><div class="lbl">Y travel<small>soft limits</small></div><div class="val">{travel(1)}</div></div>
       <div class="setting"><div class="lbl">Jog speeds<small>slow · fast</small></div><div class="val">{jogSpeedsText}</div></div>
       <div class="setting">
+        <div class="lbl">Table jog · slow<small>W table · every screen and the remote</small></div>
+        <button class="val" data-numpad onclick={() => editTableSpeed(false)}>{quantity(doc.table_speeds.slow_mm_s, 'mm/s')}</button>
+      </div>
+      <div class="setting">
+        <div class="lbl">Table jog · fast<small>W table · every screen and the remote</small></div>
+        <button class="val" data-numpad onclick={() => editTableSpeed(true)}>{quantity(doc.table_speeds.fast_mm_s, 'mm/s')}</button>
+      </div>
+      <div class="setting">
         <div class="lbl">Home<small>on this connection</small></div>
         <div class="val">{machine.session.homed ? 'done' : 'needed'}</div>
       </div>
@@ -232,6 +264,19 @@
           <div class="lbl">{rule.label}<small>Input {rule.input}</small></div>
           <div class="val">{feedback ? (inputOn(rule.input) ? 'high' : 'low') : '—'}</div>
         </div>
+        {#if rule.id >= 1000 && rule.id <= 1015}
+          <div class="setting">
+            <div class="lbl">Move with the beam off during {rule.label}<small>Also allows holding air, High O₂ and High N₂ · cutting, the laser pulse and gas tests always wait for it to clear</small></div>
+            <button
+              class="switch"
+              role="switch"
+              class:on={permitted(rule)}
+              aria-checked={permitted(rule)}
+              aria-label="Move with the beam off during {rule.label}"
+              onclick={() => permitMotion(rule)}
+            ></button>
+          </div>
+        {/if}
       {:else}
         <div class="setting"><div class="lbl">No input rules<small>{doc.bindings_error ?? 'Load the machine backup and connect'}</small></div></div>
       {/each}

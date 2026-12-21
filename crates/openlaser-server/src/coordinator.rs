@@ -107,8 +107,12 @@ pub struct Coordinator {
     pub soft: crate::soft_settings::SoftSettings,
     /// How long every screen's held controls must be held.
     pub hold: crate::touch::HoldTimes,
+    /// How fast every screen and the remote jog the table.
+    pub table_speeds: crate::table_jog::TableSpeeds,
     /// Sheet sizes saved for the stock chooser, the same on every screen.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
+    /// The custom inputs jogging and homing may see past, on every screen.
+    pub motion_permits: Vec<openlaser_controller::alarms::MotionPermit>,
     /// Full sheets on the rack.
     pub inventory: Vec<crate::inventory::StockItem>,
     /// Gas prices, the run history and the run being recorded.
@@ -150,6 +154,8 @@ pub struct Coordinator {
     compile_serial: u64,
     /// The computer's side of the machine link.
     pub link: connect::Link,
+    /// The USB wireless remote. Empty until a receiver is open.
+    remote: crate::document::RemoteView,
     library_view: Arc<LibraryView>,
     draft_view: Option<Arc<DraftView>>,
     /// Counts openings of a part or saved job, so the UI can tell a new
@@ -240,6 +246,16 @@ impl Coordinator {
         let soft = crate::soft_settings::SoftSettings::open(&config.data_dir)
             .map_err(|e| e.to_string())?;
         let (machine, observations) = Machine::spawn_with_alarm_events(config.machine.clone());
+        // The controller task starts with every input blocking motion.
+        let motion_permits = crate::interlocks::open(&config.data_dir);
+        if !motion_permits.is_empty() {
+            let (machine, permits) = (machine.clone(), motion_permits.clone());
+            tokio::spawn(async move {
+                if let Err(error) = machine.permit_motion(permits).await {
+                    tracing::warn!(%error, "the saved interlock permits were not applied");
+                }
+            });
+        }
         let history = crate::alarm_history::History::start(&config.data_dir, observations)
             .map_err(|e| e.to_string())?;
         let mut history_changes = history.watch();
@@ -264,12 +280,15 @@ impl Coordinator {
             postflight: None,
             soft,
             hold: crate::touch::HoldTimes::open(&config.data_dir),
+            table_speeds: crate::table_jog::TableSpeeds::open(&config.data_dir),
             sheet_sizes: crate::sheet_sizes::open(&config.data_dir),
+            motion_permits,
             inventory: crate::inventory::open(&config.data_dir),
             gas: crate::gas::Store::open(&config.data_dir),
             history,
             mode: config.mode,
             link: connect::Link::open(&config),
+            remote: crate::document::RemoteView::default(),
             config,
             library,
             machine: machine.clone(),
@@ -429,7 +448,9 @@ impl Coordinator {
             alarm_history: self.history.status(),
             soft: self.soft.view(),
             hold: self.hold,
+            table_speeds: self.table_speeds,
             sheet_sizes: self.sheet_sizes.clone(),
+            motion_permits: self.motion_permits.clone(),
             gas: self.gas.view(self.revisions.draft, self.draft_view.as_deref()),
             revision: self.revision,
             calibration: self.calibration_view(&machine),
@@ -447,6 +468,7 @@ impl Coordinator {
             readiness,
             message: self.message.clone(),
             link: self.link.view(&self.config),
+            remote: self.remote.clone(),
             revisions: self.revisions,
         };
         self.publisher.send_replace(document);
@@ -456,6 +478,19 @@ impl Coordinator {
     #[must_use]
     pub fn document(&self) -> Document {
         self.publisher.borrow().clone()
+    }
+
+    /// Shows the wireless remote line, publishing only when it changed.
+    #[cfg_attr(
+        not(windows),
+        allow(dead_code, reason = "only the Windows build opens the receiver")
+    )]
+    pub(crate) fn set_remote(&mut self, remote: crate::document::RemoteView) {
+        if self.remote == remote {
+            return;
+        }
+        self.remote = remote;
+        self.publish();
     }
 
     /// Records a note for the operator and publishes.
@@ -520,9 +555,22 @@ impl Coordinator {
             self.motion_gate(machine, referenced, blocked.as_deref())
         };
         let compile = self.compile_gate();
-        let frame = self.run_gate(motion(true, &machine.blocked), &compile);
-        // Framing is laser off above the sheet; cutting also needs Z calibrated.
-        let run = if frame.ok { self.calibration_gate(machine) } else { frame.clone() };
+        let frame = self.run_gate(motion(true, &machine.laser_off_blocked), &compile);
+        let cutting = self.run_gate(motion(true, &machine.blocked), &compile);
+        // A dry run traces the job with the beam off, so it follows Frame.
+        // Cutting still needs every alarm clear, then a calibrated head.
+        let started = if self.draft.as_ref().is_some_and(|draft| draft.dry_run) {
+            frame.clone()
+        } else {
+            cutting
+        };
+        let run = if started.ok { self.calibration_gate(machine) } else { started };
+        let resume_blocked =
+            if self.recovery.as_ref().is_some_and(|recovery| recovery.original.dry_run) {
+                &machine.laser_off_blocked
+            } else {
+                &machine.blocked
+            };
         Readiness {
             connect: self.connect_gate(connected),
             home: base(&machine.motion_blocked),
@@ -543,11 +591,12 @@ impl Coordinator {
             head_recovery: machine.head_recovery,
             position: motion(true, &machine.motion_blocked),
             outputs: base(&machine.blocked),
+            door_gas: base(&machine.setup_blocked),
             set_origin: self.origin_gate(machine),
             compile,
             run,
             resume: if can_resume {
-                motion(true, &machine.blocked)
+                motion(true, resume_blocked)
             } else {
                 Gate::closed("nothing is held")
             },
@@ -1200,19 +1249,26 @@ impl Coordinator {
                 tracing::warn!(%error, "the defaults marker was not written");
             }
         }
-        let metals = self.config.data_dir.join("metal-library-2026-07-21-seeded");
-        if metals.exists() {
+        self.seed_collection("metal-library-2026-07-21-seeded", crate::defaults::METALS);
+        self.seed_collection("mlaser-machine-library-seeded", crate::defaults::MACHINE);
+    }
+
+    /// Imports one bundled collection, once: the marker is written only
+    /// when every file imported, so a failed file is retried next launch.
+    fn seed_collection(&mut self, marker: &str, files: &[(&str, &[u8])]) {
+        let marker = self.config.data_dir.join(marker);
+        if marker.exists() {
             return;
         }
         let mut complete = true;
-        for (name, bytes) in crate::defaults::METALS {
+        for (name, bytes) in files {
             if let Err(error) = self.import_recipe(name, bytes) {
                 complete = false;
                 tracing::warn!(%name, %error, "a bundled recipe was not imported");
             }
         }
-        if complete && let Err(error) = std::fs::write(&metals, b"") {
-            tracing::warn!(%error, "the metal library marker was not written");
+        if complete && let Err(error) = std::fs::write(&marker, b"") {
+            tracing::warn!(%error, marker = %marker.display(), "a bundled library marker was not written");
         }
     }
 

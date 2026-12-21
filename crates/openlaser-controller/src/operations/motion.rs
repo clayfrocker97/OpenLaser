@@ -300,7 +300,12 @@ impl Motion {
             return Ok(Step::Finish(Vec::new()));
         }
         if let Some((axis, positive)) = self.jog {
-            admit_xy_jog(snapshot, blocked, axis, positive)?;
+            if let Err(error) = admit_xy_jog(snapshot, blocked, axis, positive) {
+                if !snapshot.outputs_off(0) {
+                    snapshot.log_unexpected_outputs("XY jog start", 0, 0);
+                }
+                return Err(error);
+            }
             if snapshot.xy_limit_alarms() {
                 self.bound_recovery(snapshot, axis, now)?;
             }
@@ -381,7 +386,7 @@ pub(crate) fn admit_xy_jog(
 ) -> Result<(), String> {
     admit_alarms(snapshot.xy_jog_alarms_clear(axis, positive, false), blocked)?;
     if !snapshot.outputs_off(0) {
-        return Err("outputs are on".into());
+        return Err(format!("outputs are on ({})", snapshot.unexpected_outputs_summary(0, 0)));
     }
     admit_idle(snapshot)?;
     if snapshot.xy_limit_alarms()
@@ -439,8 +444,14 @@ impl Motion {
         if snapshot.parameters() != Ok(self.parameters) {
             return Err("the axis parameters changed during recovery".into());
         }
-        if !snapshot.outputs_off(0)
-            || !snapshot.head_idle()
+        if !snapshot.outputs_off(0) {
+            snapshot.log_unexpected_outputs("XY limit recovery", 0, 0);
+            return Err(format!(
+                "an unexpected output interrupted recovery ({})",
+                snapshot.unexpected_outputs_summary(0, 0)
+            ));
+        }
+        if !snapshot.head_idle()
             || snapshot.status.fifo_activity() != 0
             || snapshot
                 .axes
@@ -449,7 +460,7 @@ impl Motion {
                 .enumerate()
                 .any(|(index, record)| index != axis && (record.speed != 0 || record.phase() != 0))
         {
-            return Err("unexpected output or motion interrupted recovery".into());
+            return Err("unexpected motion interrupted recovery".into());
         }
         Ok(())
     }

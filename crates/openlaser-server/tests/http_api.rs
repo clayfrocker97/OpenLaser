@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The real HTTP boundary, with every machine address bound to a simulator.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "isolated test server")]
+#![allow(clippy::float_cmp, reason = "saved speeds pass through unchanged")]
 mod common;
 
 use openlaser_server::coordinator::Shared;
@@ -982,6 +983,29 @@ async fn font_uploads_drive_svg_import_and_text_creation_with_explicit_face_sele
     server.close().await;
 }
 
+/// An interlock permit is saved only for a custom input the machine files
+/// bind, from the list the caller last read.
+#[tokio::test]
+async fn interlock_permits_are_checked_before_they_are_saved() {
+    let server = Server::start().await;
+    let change =
+        |permits: &str, expected: &str| format!(r#"{{"permits":{permits},"expected":{expected}}}"#);
+    let door = r#"[{"id":1000,"input":4,"label":"Door alarm"}]"#;
+    let water = r#"[{"id":56,"input":3,"label":"Cooling-water alarm"}]"#;
+    // Nothing is bound before a connection, so nothing can be permitted.
+    for (body, status) in [
+        (change(water, "[]"), 400),
+        (change("[]", door), 409),
+        (change(door, "[]"), 409),
+        (change("[]", "[]"), 200),
+    ] {
+        let (answer, response) = server.request("POST", "/api/interlocks", Some(&body), &[]).await;
+        assert_eq!(answer, status, "{response}");
+        assert!(server.shared.lock().await.document().motion_permits.is_empty());
+    }
+    server.close().await;
+}
+
 /// Hold times are one setting for every screen: saved only from the times the
 /// caller last read, never short enough for a tap, and published to all.
 #[tokio::test]
@@ -1004,5 +1028,35 @@ async fn hold_times_are_shared_checked_and_published() {
     let tap = change([100, 900], [1500, 900]);
     assert_eq!(server.request("POST", "/api/touch", Some(&tap), &[]).await.0, 400);
     assert_eq!(server.shared.lock().await.document().hold.move_ms, 1500);
+    server.close().await;
+}
+
+/// Table jog speeds are one setting for every screen and the remote: saved
+/// only from the speeds the caller last read, within the table's limit, and
+/// published to all.
+#[tokio::test]
+async fn table_speeds_are_shared_checked_and_published() {
+    let server = Server::start().await;
+    let change = |speeds: [f64; 2], expected: [f64; 2]| {
+        serde_json::json!({
+            "speeds": { "slow_mm_s": speeds[0], "fast_mm_s": speeds[1] },
+            "expected": { "slow_mm_s": expected[0], "fast_mm_s": expected[1] },
+        })
+        .to_string()
+    };
+    let speeds = server.shared.lock().await.document().table_speeds;
+    assert_eq!([speeds.slow_mm_s, speeds.fast_mm_s], [20., 50.]);
+    let path = "/api/table-speeds";
+    let (status, response) =
+        server.request("POST", path, Some(&change([30., 60.], [20., 50.])), &[]).await;
+    assert_eq!(status, 200, "{response}");
+    let speeds = server.shared.lock().await.document().table_speeds;
+    assert_eq!([speeds.slow_mm_s, speeds.fast_mm_s], [30., 60.]);
+    let stale = change([40., 60.], [20., 50.]);
+    assert_eq!(server.request("POST", path, Some(&stale), &[]).await.0, 409);
+    for bad in [change([30., 101.], [30., 60.]), change([70., 60.], [30., 60.])] {
+        assert_eq!(server.request("POST", path, Some(&bad), &[]).await.0, 400);
+    }
+    assert_eq!(server.shared.lock().await.document().table_speeds.slow_mm_s, 30.);
     server.close().await;
 }

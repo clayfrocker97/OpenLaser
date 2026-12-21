@@ -249,7 +249,7 @@ async fn commit_import(
 }
 
 /// Fastest table jog, in millimetres per second, a request may ask for.
-const MAX_TABLE_SPEED_MM_S: f64 = 100.;
+pub const MAX_TABLE_SPEED_MM_S: f64 = 100.;
 /// Longest single XY jog step, in millimetres.
 const MAX_JOG_STEP_MM: f64 = 1000.;
 /// Shortest and longest gas test, in milliseconds.
@@ -586,7 +586,7 @@ pub async fn pulse(shared: &Shared, duration_ms: u32, power: u8) -> Result<()> {
             return Err(Error::Refused("finish or stop the held job before a pulse".into()));
         }
         let configuration = c.acceptance()?;
-        let binding = Execution::new(&c, &configuration, [0., 0.])?;
+        let binding = Execution::new(&c, &configuration, [0., 0.], false)?;
         let bundle = c
             .bundle
             .as_ref()
@@ -597,7 +597,7 @@ pub async fn pulse(shared: &Shared, duration_ms: u32, power: u8) -> Result<()> {
     let result = (|| {
         let program = openlaser_compiler::pulse::program(duration_ms, &pulse)?;
         let seconds = program.seconds;
-        let upload = binding.program(&program, [1., 1.])?;
+        let upload = binding.program(&program, [1., 1.], false)?;
         if upload.blocks.len() != 1 {
             return Err(Error::Refused("the whole pulse must fit one controller frame".into()));
         }
@@ -882,6 +882,12 @@ pub async fn outputs(shared: &Shared, request: OutputRequest, lease: Lease) -> R
             off: manual.off,
             lease: Duration::from_millis(manual.lease_ms),
             duration: None,
+            // Air and the high oxygen and nitrogen valves may run past a
+            // permitted open door; every other output still waits for it.
+            door_permitted: matches!(
+                request,
+                OutputRequest::Gas { selector, .. } if crate::gas::door_permitted(selector)
+            ),
         };
         (coordinator.machine.clone(), plan)
     };
@@ -950,6 +956,7 @@ async fn timed_gas(
             off: manual.off,
             lease: GAS_TEST_LEASE,
             duration: Some(duration),
+            door_permitted: false,
         }
     };
     let completed = shared.machine.start_outputs(plan, None, requested).await?;
@@ -1119,7 +1126,7 @@ pub async fn run_reviewed(
             Error::Refused("this is an offline preview; connect and compile again".into())
         })?;
         let sheet_offset = draft.sheet_offset()?;
-        let binding = Execution::new(&coordinator, &configuration, sheet_offset)?;
+        let binding = Execution::new(&coordinator, &configuration, sheet_offset, compiled.dry_run)?;
         let name = coordinator.draft_name(draft);
         let material = draft.current.recipe.as_ref().map(crate::document::MaterialView::from);
         let origin = draft.origin().ok_or_else(|| Error::Refused("no job origin".into()))?;
@@ -1175,7 +1182,12 @@ pub async fn resume_reviewed(
                 "select a restart point and prepare stopped-job recovery first".into(),
             ));
         }
-        let binding = Execution::new(&c, &recovery.configuration, recovery.original.sheet_offset)?;
+        let binding = Execution::new(
+            &c,
+            &recovery.configuration,
+            recovery.original.sheet_offset,
+            recovery.original.dry_run,
+        )?;
         let pierce = c.bound()?.resume_pierce && !recovery.original.dry_run;
         (c.reserve()?, recovery, binding, pierce)
     };
@@ -1218,7 +1230,8 @@ pub async fn move_restart(shared: &Shared, revision: u64) -> Result<()> {
         if recovery.revision != revision || !recovery.can_resume() {
             return Err(Error::Refused("review and prepare the selected restart first".into()));
         }
-        let binding = Execution::new(&c, &recovery.configuration, recovery.original.sheet_offset)?;
+        let binding =
+            Execution::new(&c, &recovery.configuration, recovery.original.sheet_offset, false)?;
         let point = recovery
             .view()
             .position
@@ -1263,10 +1276,15 @@ struct Execution {
 }
 
 impl Execution {
+    /// Binds a program to the machine as it is now. A `laser_off` program (a
+    /// frame or a dry run) sees past the alarms its readiness gate does, such
+    /// as a door the operator permitted; anything that may fire the beam needs
+    /// every alarm clear.
     fn new(
         coordinator: &crate::Coordinator,
         configuration: &Configuration,
         sheet_offset: [f64; 2],
+        laser_off: bool,
     ) -> Result<Self> {
         if coordinator.acceptance()? != *configuration {
             return Err(Error::Refused("the machine configuration changed; compile again".into()));
@@ -1275,7 +1293,8 @@ impl Execution {
         if !state.session.homed {
             return Err(Error::Refused("run Go Origin first".into()));
         }
-        if let Some(blocked) = state.blocked {
+        let blocked = if laser_off { state.laser_off_blocked } else { state.blocked };
+        if let Some(blocked) = blocked {
             return Err(Error::Refused(format!("alarms are active: {blocked}")));
         }
         let feedback =
@@ -1330,7 +1349,7 @@ impl Execution {
             openlaser_compiler::program::Binding { current: self.current(), z_units_per_mm },
             return_to.map(|p| [p[0] - self.sheet_offset[0], p[1] - self.sheet_offset[1]]),
         )?;
-        let upload = self.program(&program, job.settings.counts_per_mm)?;
+        let upload = self.program(&program, job.settings.counts_per_mm, dry_run)?;
         let view = Arc::new(draft::summary(job, &program, upload.blocks.len(), dry_run, plan));
         Ok((upload, view))
     }
@@ -1339,6 +1358,7 @@ impl Execution {
         self,
         program: &openlaser_compiler::program::Program,
         counts: [f64; 2],
+        dry_run: bool,
     ) -> Result<Program> {
         crate::envelope::validate(program, self.position, self.sheet_offset, self.extent, counts)?;
         Ok(Program {
@@ -1359,6 +1379,7 @@ impl Execution {
             mode: self.configuration.mode,
             co2_pwm_type: self.co2_pwm_type,
             expected_seconds: program.seconds,
+            laser_off: dry_run,
         })
     }
 }
@@ -1533,7 +1554,7 @@ pub async fn frame(shared: &Shared) -> Result<()> {
         let configuration = compiled
             .configuration
             .ok_or_else(|| Error::Refused("connect and compile again".into()))?;
-        let binding = Execution::new(&coordinator, &configuration, draft.sheet_offset()?)?;
+        let binding = Execution::new(&coordinator, &configuration, draft.sheet_offset()?, true)?;
         let name = coordinator.draft_name(draft);
         let material = draft.current.recipe.as_ref().map(crate::document::MaterialView::from);
         let origin = draft.origin().ok_or_else(|| Error::Refused("no job origin".into()))?;
@@ -1552,7 +1573,12 @@ pub async fn frame(shared: &Shared) -> Result<()> {
             .map_err(|_| Error::Refused("invalid height-controller scale".into()))?;
         let bounds = crate::envelope::process_bounds(&compiled.job, scale)?;
         let program = openlaser_compiler::frame::program(bounds, binding.current(), &settings)?;
-        let upload = binding.program(&program, settings.counts_per_mm)?;
+        // The frame is admitted past a permitted open door, so it must only
+        // move the gantry: no power, no output, no PWM, gas or head command.
+        if !openlaser_compiler::frame::beam_off(&program) {
+            return Err(Error::Refused("the frame would switch the laser on".into()));
+        }
+        let upload = binding.program(&program, settings.counts_per_mm, true)?;
         let execution = Arc::new(crate::document::ExecutionView {
             id: owner,
             frame: true,

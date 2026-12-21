@@ -30,8 +30,14 @@ pub struct Document {
     pub soft: crate::soft_settings::SoftView,
     /// How long held controls must be held, the same on every screen.
     pub hold: crate::touch::HoldTimes,
+    /// How fast every screen and the wireless remote jog the W table.
+    pub table_speeds: crate::table_jog::TableSpeeds,
     /// Sheet sizes saved for the stock chooser.
     pub sheet_sizes: Vec<crate::sheet_sizes::SheetSize>,
+    /// The custom inputs, such as a door, that jogging, positioning, homing,
+    /// head calibration, framing and a laser-off dry run may see past. A cut
+    /// never does.
+    pub motion_permits: Vec<openlaser_controller::alarms::MotionPermit>,
     /// Gas prices and the current job's estimate.
     pub gas: Arc<crate::gas::GasView>,
     /// Changes with every publication.
@@ -66,6 +72,8 @@ pub struct Document {
     pub message: Option<Message>,
     /// The computer's side of the machine link.
     pub link: LinkView,
+    /// The USB wireless remote, when it has something to say.
+    pub remote: RemoteView,
     /// The revisions of the big sections, published with the document
     /// they describe so a stream never pairs one with another's.
     #[serde(skip)]
@@ -142,7 +150,9 @@ impl Serialize for Patch<'_> {
         map.serialize_entry("alarm_history", &d.alarm_history)?;
         map.serialize_entry("soft", &d.soft)?;
         map.serialize_entry("hold", &d.hold)?;
+        map.serialize_entry("table_speeds", &d.table_speeds)?;
         map.serialize_entry("sheet_sizes", &d.sheet_sizes)?;
+        map.serialize_entry("motion_permits", &d.motion_permits)?;
         map.serialize_entry("gas", &d.gas)?;
         map.serialize_entry("machine", &d.machine)?;
         map.serialize_entry("calibration", &d.calibration)?;
@@ -152,6 +162,7 @@ impl Serialize for Patch<'_> {
         map.serialize_entry("readiness", &d.readiness)?;
         map.serialize_entry("message", &d.message)?;
         map.serialize_entry("link", &d.link)?;
+        map.serialize_entry("remote", &d.remote)?;
         map.serialize_entry("progress", &d.progress)?;
         map.serialize_entry("draft_revision", &d.draft_revision)?;
         if self.previous.is_none_or(|p| p.bindings != d.revisions.bindings) {
@@ -224,6 +235,9 @@ pub struct Readiness {
     pub position: Gate,
     /// Hold a manual output.
     pub outputs: Gate,
+    /// Hold Low Air, High Air, High O₂ or High N₂, which a permitted open
+    /// door does not block.
+    pub door_gas: Gate,
     /// Set the job origin where the head is.
     pub set_origin: Gate,
     /// Compile the draft.
@@ -254,6 +268,14 @@ pub struct Message {
     pub error: bool,
     /// Seconds since the epoch.
     pub at: u64,
+}
+
+/// Whether the machine PC's wireless remote is on the bus.
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct RemoteView {
+    /// Empty when no receiver is open. Otherwise a short line for the run panel.
+    pub detail: String,
 }
 
 /// The computer's side of the machine link: where the connect workflow

@@ -5,6 +5,7 @@ mod common;
 
 use common::{config, seed, until};
 use openlaser_controller::Simulator;
+use openlaser_controller::alarms::MotionPermit;
 use openlaser_controller::lease::Lease;
 use openlaser_controller::simulator::{Control, Fault};
 use openlaser_server::coordinator::Shared;
@@ -165,6 +166,91 @@ async fn a_stuck_xy_limit_stays_bounded_and_an_emergency_stop_still_blocks() {
         .is_err()
     );
     assert!(control.writes().is_empty());
+    openlaser_server::shutdown(&shared).await.unwrap();
+}
+
+/// A door the operator permitted lets jogging, homing and head calibration
+/// go on while it is open and keeps outputs and cutting closed. The permit is
+/// only given to an input the machine files bind, survives a restart, and
+/// closes motion again once withdrawn.
+#[tokio::test]
+async fn a_permitted_door_keeps_axes_and_home_open_and_cutting_closed() {
+    let (simulator, shared) = common::start("door-permit").await;
+    let control = simulator.control();
+    connect::connect(&shared).await.unwrap();
+    until(&shared, 5, |d| d.readiness.home.ok && d.readiness.jog.ok && d.readiness.head_up.ok)
+        .await;
+    let door = {
+        let d = shared.lock().await.document();
+        let rule = d.bindings.as_ref().unwrap().rules.iter().find(|r| r.id == 1000).unwrap();
+        MotionPermit { id: rule.id, input: rule.input, label: rule.label.clone() }
+    };
+    let rewired = MotionPermit { input: door.input % 24 + 1, ..door.clone() };
+    assert!(shared.lock().await.save_motion_permits(vec![rewired], &[]).is_err());
+    assert!(
+        shared
+            .lock()
+            .await
+            .save_motion_permits(vec![door.clone()], std::slice::from_ref(&door))
+            .is_err()
+    );
+    let permits = shared.lock().await.save_motion_permits(vec![door.clone()], &[]).unwrap();
+    shared.machine.permit_motion(permits).await.unwrap();
+
+    control.input(door.input, Some(false));
+    until(&shared, 5, |d| d.machine.alarms.iter().any(|row| row.id == Some(1000) && row.blocking))
+        .await;
+    {
+        let d = shared.lock().await.document();
+        assert_eq!(d.motion_permits, vec![door.clone()]);
+        assert!(d.readiness.home.ok && d.readiness.jog.ok && d.readiness.xy_jog[0][1].ok);
+        assert!(d.readiness.head_up.ok && d.readiness.head_down.ok);
+        assert!(!d.readiness.calibrate.ok && !d.readiness.run.ok && !d.readiness.frame.ok);
+    }
+    machine::jog(
+        &shared,
+        JogRequest { axis: 0, positive: true, step_mm: Some(1.), fast: false, diagonal: None },
+        None,
+    )
+    .await
+    .unwrap();
+    until(&shared, 5, |d| d.machine.operation.is_none() && control.view().position_mm[0] > 0.99)
+        .await;
+    machine::home(&shared).await.unwrap();
+    until(&shared, 5, |d| d.machine.session.homed && d.machine.operation.is_none()).await;
+    // Home referenced the head, so the door is all that keeps the laser off.
+    control.input(door.input, None);
+    until(&shared, 5, |d| d.readiness.outputs.ok).await;
+    control.input(door.input, Some(false));
+    until(&shared, 5, |d| {
+        !d.readiness.outputs.ok && d.readiness.jog.ok && d.readiness.calibrate.ok
+    })
+    .await;
+    assert!(!shared.lock().await.document().readiness.run.ok);
+    assert!(!shared.lock().await.document().readiness.frame.ok);
+    control.clear_writes();
+    assert!(machine::pulse(&shared, 100, 10).await.is_err());
+    assert!(control.writes().is_empty());
+
+    let permits =
+        shared.lock().await.save_motion_permits(Vec::new(), std::slice::from_ref(&door)).unwrap();
+    shared.machine.permit_motion(permits).await.unwrap();
+    until(&shared, 5, |d| !d.readiness.jog.ok && !d.readiness.head_up.ok && !d.readiness.home.ok)
+        .await;
+    let permits = shared.lock().await.save_motion_permits(vec![door.clone()], &[]).unwrap();
+    shared.machine.permit_motion(permits).await.unwrap();
+    let mut settings = shared.lock().await.config.clone();
+    openlaser_server::shutdown(&shared).await.unwrap();
+
+    let simulator = Simulator::start().await.unwrap();
+    settings.machine = simulator.config();
+    let shared = Coordinator::start(settings).unwrap();
+    seed(&shared, &simulator).await;
+    simulator.control().input(door.input, Some(false));
+    connect::connect(&shared).await.unwrap();
+    until(&shared, 5, |d| d.readiness.home.ok && d.readiness.jog.ok && !d.readiness.outputs.ok)
+        .await;
+    assert_eq!(shared.lock().await.document().motion_permits, vec![door]);
     openlaser_server::shutdown(&shared).await.unwrap();
 }
 

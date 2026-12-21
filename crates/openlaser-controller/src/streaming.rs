@@ -55,6 +55,9 @@ pub struct Program {
     pub co2_pwm_type: u8,
     /// The expected duration, for the watchdog.
     pub expected_seconds: f64,
+    /// The beam stays off for the whole program: a frame or a dry run.
+    /// Only the server sets this, and only for a program compiled that way.
+    pub laser_off: bool,
 }
 
 impl Program {
@@ -166,6 +169,12 @@ impl Run {
     #[must_use]
     pub const fn preparing_head(&self) -> bool {
         matches!(self.phase, Phase::Start) && self.head.is_some()
+    }
+
+    /// Whether this program was admitted as a frame or a dry run.
+    #[must_use]
+    pub const fn laser_off(&self) -> bool {
+        self.program.laser_off
     }
 
     /// Blocks in the program.
@@ -465,6 +474,7 @@ mod tests {
             mode: LaserMode::Fiber,
             co2_pwm_type: 0,
             expected_seconds: 1.,
+            laser_off: false,
         }
     }
 

@@ -2,6 +2,14 @@
 
 Versions use Semantic Versioning, with prerelease identifiers for alpha builds.
 
+## Unreleased
+
+- The library now also seeds the 52 cutting parameters MLaser supplied on the
+  machine's USB stick (38 fiber metals at 1200 W, 14 CO2 recipes), byte for
+  byte and tagged `Machine`, beside the existing clean MLaser library.
+  Existing libraries get them once on the next launch; nothing already saved
+  changes.
+
 ## 0.1.0-alpha.4.1 — 2026-09-25
 
 Fixes for running jobs on the laser's small PC.

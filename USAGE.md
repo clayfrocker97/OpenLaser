@@ -234,6 +234,51 @@ nothing goes missing silently.
 Position-dependent correction is finished after placement. Check framing again
 when changing stock, origin, placement or correction.
 
+### W table speed
+
+The W table jogs at a slow and a fast speed, 20 mm/s and 50 mm/s unless
+changed, up to 100 mm/s. Set them under **Settings → Machine → Axes and
+travel** (**Table jog · slow** and **Table jog · fast**), or tap the speed
+beside the W readout on the Run panel; that edits the speed for the current
+Slow/Fast mode. Either way the change is saved at once and used by every
+screen and the wireless remote.
+
+### Wireless remote
+
+The XHC USB receiver that MLaser used (vendor `10CE`, product `EBA0`) jogs X and
+Y while its direction buttons are held. The move stops when the button is
+released, and also if the handset stops reporting for a second (out of range
+or a flat battery). After STOP, a refused move, or pressing or releasing FN
+while Z+, Z− or Blow Air is held, let every button go before the next move. Jogging starts slow. Each press of FAST/STEP switches to fast, then to
+one step of the machine's step length (`ECStepLength`, 1 mm on this machine),
+then back to slow. The Run panel names the mode. Z+ and Z− move the head up and
+down while held, fast in the fast mode and slow otherwise. Hold FN with Z+ or Z−
+to move the W table instead, at the saved slow table speed, or the fast one in
+the fast mode (see below). FN with Z-Calibration starts **Calibrate Z**, the
+same as the button in the app, once per press. It follows the same door and
+readiness rules as the app's button and is refused while the machine is busy. Z-Calibration
+without FN does nothing. Pause holds a running job, the same as the Pause
+button, once each time it is pressed. It does not resume. Resume stays the
+app's hold-to-start, which checks gas before it continues. FN with Pause does
+nothing. STOP stops the machine, the same as the Stop button, once each time
+it is pressed, whether or not FN is held, and releases a jog the remote is
+holding. Frame traces the compiled job with the laser off, the same as the
+Run panel's **Frame · laser off**, once each time it is pressed; STOP ends it.
+A frame only moves the gantry: no laser power, output, gas or head command goes
+out. With the door switched on under Safety inputs (below), Frame works from
+the app and the remote with the door open. FN with Frame does nothing.
+GoTo Origin moves to the job origin, the same as the Run panel's **Go origin**,
+once each time it is pressed: fast in the fast mode, slow otherwise. STOP ends
+the move. FN with GoTo Origin does nothing. Blow Air holds a gas valve open
+while it is held and closes it on release or STOP, like **Hold** under Machine
+tests → Manual outputs. With a job compiled to cut it blows that job's cut gas
+at its pressure, as the job would cut in the current laser mode (CO₂ always
+uses High Air). With no job, or with only a dry run compiled, it opens High
+Air, or Low Air at 5 bar on a machine without High Air. FN with Blow Air does nothing. A
+refusal is written to the log, the same way a refused jog is. Quit MLaser
+first: only one program can open the receiver. Other buttons on the handset
+are recognized and recorded in the log; they do not start a job.
+
 ## Several parts in one job
 
 A job can cut several library parts. On **Parts**, press **Pick parts** (or
@@ -434,7 +479,12 @@ Start, Pause and Resume retain the drawing's zoom and pan.
 ## Materials and process settings
 
 The bundled library contains 50 metal recipes from the supplied clean MLaser
-library plus a basswood CO₂ recipe. These are starting recipes whose suitability
+library, a basswood CO₂ recipe, and the 52 cutting parameters MLaser supplied on
+the machine's USB stick: fiber metals at 1200 W with nitrogen, oxygen or air,
+and CO₂ acrylic, MDF and plywood. The machine's recipes are tagged `Machine`, so
+where both libraries have the same material, thickness and gas you can tell
+them apart; their values are exactly as MLaser supplied them. These are
+starting recipes whose suitability
 must be checked for your machine, laser power, optics, nozzle and stock.
 
 Material cards open the recipe editor. The header contains material, thickness,
@@ -521,6 +571,25 @@ Postflight appears after completion or Stop. Its parking actions are explicit;
 opening the popup itself does not move the machine. Normal end-of-job retraction
 still follows the recipe. A parking move raises a lowered head when the shared
 XY positioning guard requires it.
+
+### Moving with the door open
+
+A custom alarm input from the machine backup, such as the door, normally stops
+every command while it is tripped. To move with the beam off while the door is open, connect,
+open **Settings → Machine → Safety inputs** and switch on **Move with the beam off during
+Door alarm**. The screen asks before it saves.
+
+With the switch on, these work while that input is tripped, from every screen
+and the wireless remote: jogging X, Y and the head, Go to, Home, Calibrate Z,
+Frame and a dry run, the Fiber / CO₂ switch, and holding Low Air, High Air,
+High O₂ or High N₂ (the app's **Hold** under Manual outputs and the remote's
+Blow Air). Cut, the laser pulse, gas tests and the other manual outputs (Low
+O₂, Low N₂, the shutter and the pointer) still wait for the input to clear. Opening the door
+during a cut pauses it. A frame or a dry run keeps going. The alarm stays on screen the whole time.
+
+The switch belongs to the input as the backup wires and names it. If the backup
+later moves or renames the input, it stops motion again until it is switched on
+anew. Emergency stop, limits and the controller's own alarms are not affected.
 
 ### Units
 

@@ -583,6 +583,7 @@ body.osk-open .app { padding-bottom: 0; }
 .rec + .gas { margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
 .rec { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 52px; flex-shrink: 0; margin-left: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-weight: 600; color: var(--ink-2); text-align: left; cursor: pointer; }
 .rec .summary-line { font-weight: 500; }
+.rec .src { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; vertical-align: 1px; }
 .rec.on { background: var(--accent-soft); color: var(--accent-2); font-weight: 700; }
 .library-foot { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .library-foot .muted { font-size: var(--t-sm); text-align: center; }

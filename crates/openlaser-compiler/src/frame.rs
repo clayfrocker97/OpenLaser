@@ -71,6 +71,18 @@ pub fn program(bounds: Bounds, current: Point, s: &Settings) -> Result<Program> 
     Ok(program)
 }
 
+/// Whether `program` only moves the gantry: zero-power steps and barriers.
+/// Nothing in it switches an output, a PWM channel, gas or the head, so a
+/// frame admitted with a permitted door open cannot turn the laser on.
+#[must_use]
+pub fn beam_off(program: &Program) -> bool {
+    program.records.iter().all(|record| match record {
+        Record::Move { laser, .. } => Record::pulsed_fields(*laser).power == 0,
+        Record::Barrier => true,
+        _ => false,
+    })
+}
+
 fn check_bounds(bounds: Bounds, current: Point) -> Result<()> {
     if !(bounds.min.is_finite() && bounds.max.is_finite() && current.iter().all(|v| v.is_finite()))
         || bounds.min.x >= bounds.max.x
@@ -223,6 +235,14 @@ mod tests {
         assert_eq!(program.records.last(), Some(&Record::Barrier));
         assert_eq!(program.sections.len(), 7, "six legs and the barrier");
         assert!((program.seconds - float(program.samples) * 0.00025).abs() < 1e-9);
+        assert!(beam_off(&program), "a frame only moves");
+        let mut fired = program.clone();
+        fired.records[0] =
+            Record::pulsed(0, 0, PulsedFields { power: 1, frequency: 5000, tail: 0 });
+        assert!(!beam_off(&fired), "any power is refused");
+        let mut switched = program.clone();
+        switched.records[0] = Record::output(1, true).unwrap();
+        assert!(!beam_off(&switched), "so is any output");
         let short = Bounds { min: [0., 0.].into(), max: [0., 60.].into() };
         assert!(program_err(short, current, &settings));
     }

@@ -1,0 +1,266 @@
+{
+    "source":  "MLaser USB stick shipped with machine C260411-0734-0760, folder \"Cutting parameters\"",
+    "xml_bytes_unchanged":  true,
+    "sources":  [
+                    {
+                        "output_file":  "Acrylic - 10mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 10mm air.xml",
+                        "sha256":  "80bdf002cda24d5606f630c677cf97c27f11212f45590171cecb25a934cb1b69"
+                    },
+                    {
+                        "output_file":  "Acrylic - 18mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 18mm air.xml",
+                        "sha256":  "f02a456ef42ce974e66b868f8ef771197fb798211b94d3793ab09f23477eeab3"
+                    },
+                    {
+                        "output_file":  "Acrylic - 20mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 20mm air.xml",
+                        "sha256":  "5869fe61040514fac9824770fa58bd6a11cfaf62c6569b727bc17955c2ae746b"
+                    },
+                    {
+                        "output_file":  "Acrylic - 24mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 24mm air.xml",
+                        "sha256":  "7f579fa2ba365fe82a036d580bbbca9a7fab6da1c7333c93eb0794cb0632efb5"
+                    },
+                    {
+                        "output_file":  "Acrylic - 3mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 3mm air.xml",
+                        "sha256":  "a30b7d1dfb711d19b20064f2fd8a429572dbd409a43a84045d0539517b29b267"
+                    },
+                    {
+                        "output_file":  "Acrylic - 5mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 5mm air.xml",
+                        "sha256":  "befc8883ef7b5e75435a24d7242eaf74664e474f0e09025814e1cb778119f1dd"
+                    },
+                    {
+                        "output_file":  "Acrylic - 8mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Acrylic/Acrylic 8mm air.xml",
+                        "sha256":  "e02549c19f9d0ef591e069ea888dc6852afbe80d062193b64728d0e72fe8618c"
+                    },
+                    {
+                        "output_file":  "Aluminum - 1mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Aluminum alloy/Aluminum 1mm 1.5S F-2air.xml",
+                        "sha256":  "1c757abf2dc2a24b651ca6d4aad6a5f10765da25eb1a43ee4783d1c32b499e6f"
+                    },
+                    {
+                        "output_file":  "Aluminum - 1mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Aluminum alloy/Aluminum1.0mm 1.5S F-2 N2.xml",
+                        "sha256":  "cd8a76eabccde3f56f8b86faca673c7571c2bc405fa8fbdd1c4d77c5ce005293"
+                    },
+                    {
+                        "output_file":  "Aluminum - 2mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Aluminum alloy/Aluminum 2mm 1.5S F-3air.xml",
+                        "sha256":  "66b0d25517c7cee51a554c4d931c99b2bf71fa22710465b87846bf99ed8e6296"
+                    },
+                    {
+                        "output_file":  "Aluminum - 2mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Aluminum alloy/Aluminum2.0mm 1.5S F-3 N2.xml",
+                        "sha256":  "21177e2ad63478707fb02bbecc4022cf47d19a4989cae69bc621e1766dae1cff"
+                    },
+                    {
+                        "output_file":  "Aluminum - 3mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Aluminum alloy/Aluminum 3mm 1.5S F-4air.xml",
+                        "sha256":  "94211a67659ce765010024d541ad4331aa95ed20b3e09e24edf8e8ba2a9d27c3"
+                    },
+                    {
+                        "output_file":  "Aluminum - 3mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Aluminum alloy/Aluminum3.0mm  1.5S F-3 N2.xml",
+                        "sha256":  "35974d836f0993d77f37225b780ad53020a6ab3ce3d62bbd1007b5e1d8ca9de2"
+                    },
+                    {
+                        "output_file":  "Aluminum - 4mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Aluminum alloy/Aluminum 4mm 1.5S F-4air.xml",
+                        "sha256":  "a64041a864f4e5e26f1f8ec5152f07a2668d93401570912bbfec00be8a234667"
+                    },
+                    {
+                        "output_file":  "Aluminum - 5mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Aluminum alloy/Aluminum 5mm 1.5S F-4air.xml",
+                        "sha256":  "991b0ddc2e2775a1cff4c78a0457f2d97eb95aec161fd08b590d17d4593dac50"
+                    },
+                    {
+                        "output_file":  "Brass - 1mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Brass/Brass1mm 1.5S F-1 air.xml",
+                        "sha256":  "eaec96687f0d2deea97c71b0cbb71fee64d07cb5649ebf4d05e6efb9205b9f96"
+                    },
+                    {
+                        "output_file":  "Brass - 1mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Brass/Brass 1.0mm  1.5S F-2 N2.xml",
+                        "sha256":  "811b7a41435cc8930eee93cda5cc6c45b7abf841d52a59b090d9be78446259f2"
+                    },
+                    {
+                        "output_file":  "Brass - 2mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Brass/Brass 2mm 1.5S F-3air.xml",
+                        "sha256":  "516fb21d8e474a07a425e4608747bcfb9122e8c1ff83cd48a451d99e9f43d973"
+                    },
+                    {
+                        "output_file":  "Brass - 2mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Brass/Brass 2.0mm  1.5S F-2 N2.xml",
+                        "sha256":  "b3b6292a3ac97194e44b17feb0304b88a2ad88863560589f5d0c96a2376733e5"
+                    },
+                    {
+                        "output_file":  "Brass - 3mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Brass/Brass 3mm 1.5S F-3air.xml",
+                        "sha256":  "4a8f06f8ba6a70aca75fe036ab656755069f8c4fa4e52656798811a2bf2d2c85"
+                    },
+                    {
+                        "output_file":  "Brass - 3mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Brass/Brass 3.0mm  1.5S F-3 N2.xml",
+                        "sha256":  "4f8fb0cff3ab435a847470b65627a61c3092dfd75c425404d6562c1a1326810f"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 10mm - O2 - 4.0D - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 10.0mm  4.0D F+10 O2.xml",
+                        "sha256":  "3daf0a854781c1e8e80cd4eb4b09f141ded238b124781aeca2720754cb5f909b"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 1mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Carbon steel/Carbon 1mm 1.5s F-2 air 1Mpa.xml",
+                        "sha256":  "e53b791cbe15be508471e2c5707407e6664442409aaa3bf5c60e0f49456e71d3"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 1mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 1.0mm  1.5S  F-2  N2.xml",
+                        "sha256":  "5dc5840508c4523088188add2090bdbdcda74b377487b1680cb04e04dead6105"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 2mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Carbon steel/Carbon 2mm 1.5s F-4air 1Mpa.xml",
+                        "sha256":  "e3ac929b1c88774f439de8006be41255ba062819ec27ba9264178d1072e68b9a"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 2mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 2.0mm  1.5S  F-4 N2.xml",
+                        "sha256":  "c669c2eeca19e24e3f44812923dc50749a1555fd0de6901edd3b6a5ac7d47f81"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 3mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Carbon steel/Carbon 3mm 1.5s F-3air 1Mpa.xml",
+                        "sha256":  "0901b4245366bbfb3b3b92f2c0fa16ee5b65031e2814bd14bc66a6beb7318e6d"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 3mm - O2 - 1.2D - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 3.0mm  1.2D F+13 O2.xml",
+                        "sha256":  "8099e4a4fc6df6988f6d7da716660e17f4d7c149882d1c50999b702bd2eb4111"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 4mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Carbon steel/Carbon 4mm 1.5s F-3air 1Mpa.xml",
+                        "sha256":  "80f3f3112f0e3fdeced0243faee45bf22b6f4555cc0ee2707f9b15244ca78471"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 4mm - O2 - 1.2D - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 4.0mm  1.2D F+13 O2.xml",
+                        "sha256":  "471bb6a8bb41762bae3116bdd2bb32aa925ca0bbca8880471b3963aa320a5aff"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 5mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Carbon steel/Carbon 5mm 1.5s F-3air 1Mpa.xml",
+                        "sha256":  "c0e247bc6f07a8718039ad9ba535f553295d6fe35b5ad84e4696b7870453693c"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 5mm - O2 - 1.2D - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 5.0mm  1.2D F+13 O2.xml",
+                        "sha256":  "ed03d73605a254d7ed4e035fca61f900d38c0f7e607d317326ae05506be36f74"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 6mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Carbon steel/Carbon 6mm 1.5s F-3air 1Mpa.xml",
+                        "sha256":  "6bef3be992854b195efec7b3a346c082d9d431fa729a576c44bfe1cab747082c"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 6mm - O2 - 4.0D - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 6.0mm  4.D F+10 O2.xml",
+                        "sha256":  "7dda695dc12405d25e97bc489e92f47c6f862ea9e8cfc08ec0c584212b8ed768"
+                    },
+                    {
+                        "output_file":  "Carbon Steel - 8mm - O2 - 4.0D - Machine.xml",
+                        "source_file":  "1200W/Carbon steel/Carbon 8.0mm  4.0D F+10 O2.xml",
+                        "sha256":  "928e6c63fce770a87e7a2a609672f969937dc120700c0dcb737108349a2e4241"
+                    },
+                    {
+                        "output_file":  "MDF - 3mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Density board/Density board 3mm air.xml",
+                        "sha256":  "1532053c40c522571f6822d43a7b33ec72888de60e12cba788e627d081efea05"
+                    },
+                    {
+                        "output_file":  "MDF - 6mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Density board/Density board 6mm air.xml",
+                        "sha256":  "63b3a51ee1259f11f082afc2811ed024d2adfc77f8e8e09812f1cbc480a67fd5"
+                    },
+                    {
+                        "output_file":  "MDF - 9mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Density board/Density board 9mm air.xml",
+                        "sha256":  "77262f5cca97d6b17d00621db6c68c13278ac3e5e8896a2f5e184e9392480b6f"
+                    },
+                    {
+                        "output_file":  "Plywood - 11mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Plywood/Plywood 11mm (half in) air.xml",
+                        "sha256":  "a0c7ce2466d77c67a9a43f747257bafe4ff486daccc59c8507436a13f81fc05e"
+                    },
+                    {
+                        "output_file":  "Plywood - 21mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Plywood/Plywood 21mm air.xml",
+                        "sha256":  "579728085ed0826ab62f8acffc90a9dcba7864ffe0d91ad474d4200572a92b3f"
+                    },
+                    {
+                        "output_file":  "Plywood - 3mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Plywood/Plywood 3mm air.xml",
+                        "sha256":  "7d89400d2a8dbab4fb43ecefa4fa7d05148195cb03b92da16f5365bcc0704f85"
+                    },
+                    {
+                        "output_file":  "Plywood - 7mm - AIR - Machine.xml",
+                        "source_file":  "CO2/Plywood/Plywood 7mm air.xml",
+                        "sha256":  "aab2ec10072c705f3e5af67a0b8932ef3fc6d5654e44bdc32bdbb2e9a06dc1a2"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 1mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Stainless steel/SS1mm 1.5S F-2 air.xml",
+                        "sha256":  "69eb3fbf8f755454477dd0ed66b021c6ef7ad5c8cf235e391a4af9b9c248f854"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 1mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Stainless steel/SS1.0mm 1.5S F-2 N2.xml",
+                        "sha256":  "d7209d004a61489d89ec9d6e146e5df2a0ae7f1646e13f1e024ba3e1db1a7acf"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 2mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Stainless steel/SS2mm 1.5S F-3 air.xml",
+                        "sha256":  "e6361be429a10b4206773f7b595bbb9134cdf04a697d098b30598ccee6bcf734"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 2mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Stainless steel/SS2.0mm 1.5S F-3 N2.xml",
+                        "sha256":  "5694177c378d3e83f22ff02763102b36d68dc105691a35cd0aa4ead2d88a30b0"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 3mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Stainless steel/SS3mm 1.5S F-5 air.xml",
+                        "sha256":  "d69140f0eba948d2f1616ca98efc7c6154c5d66688ea8267d1f117966bb44dd8"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 3mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Stainless steel/SS3.0mm 1.5S F-5 N2.xml",
+                        "sha256":  "abf5e0ee0fb63703c2fbec140032fecb00a55add4443c1ca50869a9e8fb8a569"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 4mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Stainless steel/SS4mm 1.5S F-6 air.xml",
+                        "sha256":  "7b359a069bc0a3eb2a54fd12068b7a6cbde7b5996b4f622322fffa916ecb656b"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 4mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Stainless steel/SS4.0mm 1.5S F-5 N2.xml",
+                        "sha256":  "502a4f995ba0eff2fcaf47db323c83a7d12f66a0e825c637754d944a25ffb9c1"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 5mm - AIR - 1.5S - Machine.xml",
+                        "source_file":  "1200W_air/Stainless steel/SS5mm 1.5S F-6 air.xml",
+                        "sha256":  "30c2b453e6f9b0f44bd55ba0f9e4abcd09d05054ac1543b666e64e8e2ba83912"
+                    },
+                    {
+                        "output_file":  "Stainless Steel - 5mm - N2 - 1.5S - Machine.xml",
+                        "source_file":  "1200W/Stainless steel/SS5.0mm 1.5S F-6 N2.xml",
+                        "sha256":  "a5e937b3b0615d7c71281ffb088deb4ccdd0dee45414fccb141e4b6ee4370bc1"
+                    }
+                ]
+}

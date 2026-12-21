@@ -308,6 +308,10 @@ pub struct State {
     #[serde(skip)]
     #[cfg_attr(feature = "typescript", ts(skip))]
     pub setup_blocked: Option<String>,
+    /// Alarms blocking a frame or a dry run. A permitted door is excluded.
+    #[serde(skip)]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    pub laser_off_blocked: Option<String>,
     /// X then Y, each negative then positive. Includes directional recovery.
     #[serde(skip)]
     #[cfg_attr(feature = "typescript", ts(skip))]

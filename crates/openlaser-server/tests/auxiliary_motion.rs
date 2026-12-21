@@ -39,6 +39,7 @@ async fn lower_fixture_head(shared: &Shared, control: &Control) -> f64 {
             off: vec![openlaser_protocol::requests::head_cancel()],
             lease: Duration::from_secs(2),
             duration: Some(Duration::from_millis(300)),
+            door_permitted: false,
         })
         .await
         .unwrap();

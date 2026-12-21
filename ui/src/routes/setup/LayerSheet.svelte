@@ -9,7 +9,8 @@
   import { server } from '../../stores/server.svelte';
   import { ui } from '../../stores/ui.svelte';
   import { osk } from '../../lib/osk.svelte';
-  import { explain, plural, recipeLabel } from '../../lib/format';
+  import { explain, plural } from '../../lib/format';
+  import { profileLabel, profileTitle } from '../../lib/profile';
   import { quantity } from '../../lib/units.svelte';
   import { materialsOf } from '../../lib/materials';
   import { hasOwn, PALETTE, swatchColor } from '../../lib/drawing-layers';
@@ -119,7 +120,7 @@
       <p class="recipe-note">{layer.mode === 'cut' ? 'Cuts run on the material unless you choose another.' : 'The material\'s recipe would cut through: choose an engraving or marking recipe.'}</p>
       <div class="recipes">
         <button class="choice" class:on={usesJob} disabled={busy} onclick={() => use(null)}>
-          <strong>Material</strong><small>{draft.recipe ? recipeLabel(draft.recipe) : 'Not chosen yet'}</small>
+          <strong>Material</strong><small>{draft.recipe ? profileTitle(draft.recipe) : 'Not chosen yet'}</small>
         </button>
         {#each materials as m (m.key)}
           <div class="material">
@@ -127,7 +128,7 @@
             <div class="chips">
               {#each m.recipes as r (r.id)}
                 <button class="chip" class:on={layer.recipe?.id === r.id} disabled={busy} onclick={() => use(r.id)}>
-                  {r.thickness_mm > 0 ? quantity(r.thickness_mm, 'mm') : '—'} · {r.gas}
+                  {r.thickness_mm > 0 ? quantity(r.thickness_mm, 'mm') : '—'} · {profileLabel(r)}
                 </button>
               {/each}
             </div>
